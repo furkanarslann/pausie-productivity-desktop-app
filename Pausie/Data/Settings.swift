@@ -7,9 +7,8 @@ enum AppearancePreference: String, Codable, CaseIterable, Sendable {
 }
 
 struct Settings: Codable, Equatable, Sendable {
-    /// Must be greater than the note reminder lead (`SessionRules.warningLeadMinutes`).
     var workMinutes = 50
-    /// At least 1.
+    /// The usual break length: preselected on the break screen's "How long?" step.
     var breakMinutes = 10
     var appearance: AppearancePreference = .system
     /// Plays when a break ends.
@@ -17,7 +16,7 @@ struct Settings: Codable, Equatable, Sendable {
 
     static let `default` = Settings()
 
-    static let workMinutesRange = (SessionRules.warningLeadMinutes + 1)...180
+    static let workMinutesRange = 5...180
     static let breakMinutesRange = 1...60
 
     var isValid: Bool {

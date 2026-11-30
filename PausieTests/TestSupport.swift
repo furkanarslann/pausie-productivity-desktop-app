@@ -20,8 +20,6 @@ final class FakeClock: SessionClock, @unchecked Sendable {
 @MainActor
 final class RecordingPresenter: SessionPresenting {
     enum Call: Equatable {
-        case openNoteWindow(NoteWindowMode)
-        case closeNoteWindow
         case showBreakOverlay(BreakOverlayMode)
         case hideBreakOverlay
         case showResumePanel(Note)
@@ -30,8 +28,6 @@ final class RecordingPresenter: SessionPresenting {
 
     private(set) var calls: [Call] = []
 
-    func openNoteWindow(mode: NoteWindowMode) { calls.append(.openNoteWindow(mode)) }
-    func closeNoteWindow() { calls.append(.closeNoteWindow) }
     func showBreakOverlay(mode: BreakOverlayMode) { calls.append(.showBreakOverlay(mode)) }
     func hideBreakOverlay() { calls.append(.hideBreakOverlay) }
     func showResumePanel(note: Note) { calls.append(.showResumePanel(note)) }
@@ -106,9 +102,21 @@ struct SessionHarness {
         controller.tick()
     }
 
-    /// Saves a note in the note window, then takes the break from the menu (T3 + T7).
-    func saveNoteAndTakeBreak(_ markdown: String) {
-        controller.send(.saveNote(markdown: markdown))
+    /// From the note step: saves `markdown` (or skips the note when it is `nil`), then picks the length
+    /// (T7 or T8, then T9).
+    func finishBreakSteps(saving markdown: String?, minutes: Int = 10) {
+        if let markdown {
+            controller.draft = markdown
+            controller.saveNote()
+        } else {
+            controller.skipNote()
+        }
+        controller.pickBreakLength(minutes: minutes)
+    }
+
+    /// While working: "Take a break now" from the menu, then the note and the length (T6, T7/T8, T9).
+    func takeBreakNow(saving markdown: String?, minutes: Int = 10) {
         controller.takeBreakNow()
+        finishBreakSteps(saving: markdown, minutes: minutes)
     }
 }

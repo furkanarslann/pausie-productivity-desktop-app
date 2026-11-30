@@ -1,18 +1,17 @@
 import Foundation
 
-enum NoteWindowMode: Equatable, Sendable {
-    /// T2, T15: "Ask me later" and "Save".
-    case pending
-    /// T8: the saved note, "Save" only.
-    case edit
-}
-
+/// Which card the break layer shows. The layer picks its card from the session state; the mode says
+/// which step asked for it.
 enum BreakOverlayMode: Equatable, Sendable {
-    /// Screen 04: break layer + required-note card; break timer not started.
-    case noteRequired
-    /// Screen 05: break timer running, "Let's go!" disabled.
+    /// Break screen, step 1: "Take a break" or "5 more minutes".
+    case choice
+    /// Step 2: the note.
+    case note
+    /// Step 3: "How long do you need?".
+    case length
+    /// Break timer running, "Let's go!" disabled.
     case running
-    /// Screen 07: break over, chime, "Let's go!" enabled.
+    /// Break over, chime, "Let's go!" enabled.
     case over
 }
 
@@ -20,17 +19,15 @@ enum BreakOverlayMode: Equatable, Sendable {
 enum SessionEffect: Equatable, Sendable {
     /// Snapshot settings, reset the note, set the work deadline.
     case startCycle
-    /// Set the break deadline.
-    case startBreakTimer
+    /// "5 more minutes" (T4): set a work deadline `SessionRules.extraTime` from now.
+    case startExtraTime
+    /// Set the break deadline for the length picked on the "How long?" screen.
+    case startBreakTimer(minutes: Int)
     case stopTimers
-    /// The menu's Pause (T16): freeze the work timer until Resume.
+    /// The menu's Pause (T14): freeze the work timer until Resume.
     case pauseWorkTimer
-    /// The menu's Resume (T17).
+    /// The menu's Resume (T15).
     case resumeWorkTimer
-    case openNoteWindow(NoteWindowMode)
-    case closeNoteWindow
-    /// Pick the next "Ask me later" reminder (3 or 1 min left) after the time left now.
-    case scheduleNoteReminder
     case showBreakOverlay(BreakOverlayMode)
     case hideBreakOverlay
     /// Saving again in the same cycle updates the same record; saving identical text changes nothing.
@@ -39,7 +36,4 @@ enum SessionEffect: Equatable, Sendable {
     case stopChime
     case showResumePanel
     case closeResumePanel
-    /// "Snooze for 5 min" (T22): clear the break timer and give `SessionRules.breakPostpone` more work time;
-    /// it can't be used again this cycle.
-    case postponeBreak
 }

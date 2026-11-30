@@ -81,9 +81,7 @@ enum Icon {
         static let pause = "pause"
         static let resume = "play"
         static let stop = "stop"
-        static let writeNote = "square.and.pencil"
         static let takeBreakNow = "cup.and.saucer"
-        static let editNote = "pencil"
         static let skipBreak = "forward.end"
         static let recentNotes = "clock.arrow.circlepath"
         static let settings = "gearshape"
@@ -106,9 +104,7 @@ enum Metrics {
         static let checkmarkSize: CGFloat = 9
     }
 
-    /// Note editor box (screens 03, 04).
-    /// Note editor box. `compact` is the break card editor (screen 04); `roomy` is the centered
-    /// note window editor (screen 03b).
+    /// Note editor box on the break screen's note step.
     enum Editor {
         struct Style: Equatable, Sendable {
             let padding: EdgeInsets
@@ -117,7 +113,6 @@ enum Metrics {
         }
 
         static let compact = Style(padding: EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14), rowSpacing: 2, minHeight: nil)
-        static let roomy = Style(padding: EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16), rowSpacing: 4, minHeight: 190)
         /// Focused editor: 1.5pt `brand/primary` border (2px on a 1x display, so it stays bolder than
         /// the 1px unfocused border) plus a 4pt `brand/lavender` ring outside it.
         static let focusedBorderWidth = StrokeWidth(retina: 1.5, standard: 2)
@@ -155,27 +150,54 @@ enum Metrics {
         static let recentNotesLabelMaxWidth: CGFloat = 220
     }
 
-    /// Screen 03.
-    /// Screen 03b: centered on the main display.
-    enum NoteWindow {
-        static let width: CGFloat = 600
-        static let contentPadding = EdgeInsets(top: 8, leading: 28, bottom: 24, trailing: 28)
-        static let contentSpacing: CGFloat = 18
-        static let headerSpacing: CGFloat = 18
-        static let headerTextSpacing: CGFloat = 6
-        static let poseSize = CGSize(width: 120, height: 125)
-        static let actionSpacing: CGFloat = 10
+    /// The break screen before the timer starts (Figma v2 · 01–03): step 1 asks "Take a break" or
+    /// "5 more minutes", step 2 the note, step 3 the length.
+    enum BreakFlow {
+        static let padding = EdgeInsets(top: 28, leading: 28, bottom: 28, trailing: 28)
+        /// Steps 2 and 3.
+        static let width: CGFloat = 480
+        static let spacing: CGFloat = 12
+        static let notePoseSize = CGSize(width: 106, height: 110)
+        static let lengthPoseSize = CGSize(width: 87, height: 104)
+        /// Above the "Skip notes" / "Save notes" row.
+        static let noteActionTopSpacer: CGFloat = 2
+        static let noteActionSpacing: CGFloat = 12
+        /// Step 1.
+        static let choiceWidth: CGFloat = 500
+        static let choiceSpacing: CGFloat = 10
+        static let choiceCardsTopSpacer: CGFloat = 6
+        static let choiceCardSpacing: CGFloat = 16
     }
 
-    /// Screens 04, 05, 07.
+    /// Figma `Choice card` (v2): a figure, a label and a detail line. Hover grows it 200 → 212 pt.
+    enum ChoiceCard {
+        static let size = CGSize(width: 200, height: 208)
+        /// Room for the hovered size, so the grown card doesn't push its neighbor.
+        static let slot = CGSize(width: 212, height: 218)
+        static let hoverScale: CGFloat = 212.0 / 200.0
+        static let padding = EdgeInsets(top: 18, leading: 16, bottom: 18, trailing: 16)
+        static let spacing: CGFloat = 6
+        static let poseGap: CGFloat = 4
+        static let breakPoseSize = CGSize(width: 114, height: 110)
+        static let moreTimePoseSize = CGSize(width: 121, height: 110)
+        static let hoverBorderWidth: CGFloat = 2
+    }
+
+    /// Figma `Duration tile` (v2): minutes over "min". The usual length has a 1pt `text/secondary` edge;
+    /// hover fills it.
+    enum LengthTile {
+        static let width: CGFloat = 72
+        static let height: CGFloat = 78
+        static let spacing: CGFloat = 10
+        static let hoverBorderWidth: CGFloat = 2
+    }
+
+    /// Screens 05, 07.
     enum BreakCard {
         static let padding = EdgeInsets(top: 24, leading: 28, bottom: 28, trailing: 28)
-        static let requiredWidth: CGFloat = 480
-        static let requiredSpacing: CGFloat = 14
         static let width: CGFloat = 440
         static let spacing: CGFloat = 12
         static let buttonTopSpacer: CGFloat = 4
-        static let requiredPoseSize = CGSize(width: 150, height: 156)
         /// Break ring (screen 05): the remaining-time arc around the relaxed pose.
         static let ringSize: CGFloat = 232
         static let ringDiameter: CGFloat = 216
@@ -186,8 +208,6 @@ enum Metrics {
         static let chipSpacing: CGFloat = 6
         static let chipPadding = EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
         static let chipDisclosureSize: CGFloat = 9
-        /// Space between "Save note & start break" and "Skip note & start break".
-        static let requiredActionSpacing: CGFloat = 2
     }
 
     /// Screen 06.
@@ -252,9 +272,12 @@ enum Metrics {
 enum Motion {
     /// A countdown digit rolling to its next value.
     static let digitRoll: Double = 0.3
+    /// A choice card or length tile reacting to the pointer (Figma: smart animate, gentle, 300 ms).
+    static let hover: Double = 0.3
+    static let hoverBounce: Double = 0.25
 }
 
-/// Window levels. The break layer sits below the menu bar so it stays reachable (rule 6);
+/// Window levels. The break layer sits below the menu bar so it stays reachable (rule 8);
 /// Pausie's own panels sit above the break layer.
 enum WindowLevel {
     static let breakOverlay = NSWindow.Level.floating
@@ -269,6 +292,15 @@ extension View {
         let small = ShadowToken.window[1]
         return shadow(color: ink.opacity(large.opacity), radius: large.blur / 2, x: 0, y: large.y)
             .shadow(color: ink.opacity(small.opacity), radius: small.blur / 2, x: 0, y: small.y)
+    }
+
+    /// `Pausie/Window shadow`, faded in or out with `visible` so it can animate (a hovered choice card).
+    func windowShadow(visible: Bool) -> some View {
+        let ink = Color.shadowInk
+        let large = ShadowToken.window[0]
+        let small = ShadowToken.window[1]
+        return shadow(color: ink.opacity(visible ? large.opacity : 0), radius: large.blur / 2, x: 0, y: large.y)
+            .shadow(color: ink.opacity(visible ? small.opacity : 0), radius: small.blur / 2, x: 0, y: small.y)
     }
 
     func frame(_ size: CGSize) -> some View {

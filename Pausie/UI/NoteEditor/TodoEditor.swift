@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Markdown todo editor. Each line is a `- [ ]` row with its own text field:
 /// Return starts a new row, Backspace in an empty row removes that todo, ↑/↓ move between rows.
-/// The bound markdown is the single source of truth (the session draft), so a draft typed in the
-/// note window shows up in the required-note editor (T5).
+/// The bound markdown is the single source of truth (the session draft written on the break screen's
+/// note step).
 struct TodoEditor: View {
     @Binding var markdown: String
     let placeholder: String

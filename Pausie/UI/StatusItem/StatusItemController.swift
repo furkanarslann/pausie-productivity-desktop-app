@@ -120,12 +120,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             return actionItem(.menuItemResume, #selector(resume), icon: Icon.Menu.resume, key: "p")
         case .stop:
             return actionItem(.menuItemStop, #selector(stop), icon: Icon.Menu.stop)
-        case .writeNote:
-            return actionItem(.menuItemWriteNote, #selector(writeNote), icon: Icon.Menu.writeNote)
         case .takeBreakNow:
             return actionItem(.menuItemTakeBreakNow, #selector(takeBreakNow), icon: Icon.Menu.takeBreakNow)
-        case .editNote:
-            return actionItem(.menuItemEditNote, #selector(editNote), icon: Icon.Menu.editNote)
         case .skipBreak:
             return actionItem(.menuItemSkipBreak, #selector(skipBreak), icon: Icon.Menu.skipBreak)
         case .recentNotes:
@@ -158,9 +154,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func pause() { session.pause() }
     @objc private func resume() { session.resume() }
     @objc private func stop() { session.send(.stop) }
-    @objc private func writeNote() { session.writeNoteNow() }
     @objc private func takeBreakNow() { session.takeBreakNow() }
-    @objc private func editNote() { session.editNote() }
     @objc private func skipBreak() { actions?.requestSkipBreak() }
     @objc private func openSettings() { actions?.showSettings() }
     @objc private func quit() { NSApp.terminate(nil) }

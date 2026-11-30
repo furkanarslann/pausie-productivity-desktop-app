@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The break layer: one borderless panel per display, covering everything below the menu bar so
-/// "Skip break…" stays reachable (rule 6). The card is shown on the main display; others are only dimmed.
+/// "Skip break…" stays reachable (rule 8). The card is shown on the main display; others are only dimmed.
 @MainActor
 final class BreakOverlayController {
     private let session: SessionController
@@ -18,6 +18,9 @@ final class BreakOverlayController {
 
     var isVisible: Bool { !panels.isEmpty }
 
+    /// The panel on the main display, which shows the card and takes the keyboard.
+    var cardWindow: NSWindow? { panels.first { $0.showsCard } }
+
     func show() {
         if panels.isEmpty { buildPanels() }
         for panel in panels { panel.orderFrontRegardless() }
@@ -32,9 +35,9 @@ final class BreakOverlayController {
         panels.removeAll()
     }
 
-    /// Makes the card panel key so the editor, Return and Esc work.
+    /// Makes the card panel key so the note editor and Return work.
     func focus() {
-        panels.first { $0.showsCard }?.makeKeyAndOrderFront(nil)
+        cardWindow?.makeKeyAndOrderFront(nil)
     }
 
     /// Displays were added or removed: rebuild for every screen.
@@ -85,7 +88,7 @@ final class BreakOverlayController {
 final class OverlayPanel: NSPanel {
     var showsCard = false
 
-    /// The required-note editor needs keyboard input.
+    /// The note step's editor needs keyboard input.
     override var canBecomeKey: Bool { showsCard }
 
     /// The break can't be dismissed with Esc or ⌘W.

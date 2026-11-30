@@ -2,264 +2,185 @@ import Foundation
 import Testing
 @testable import Pausie
 
+/// Timers, saving and presenter calls, driven by a fake clock.
 @Suite("SessionController")
 @MainActor
 struct SessionControllerTests {
-    // MARK: - Full flow
+    // MARK: - Break screen (T2–T9)
 
-    @Test("T1-T2: the note window opens at minute 45 of a 50 min cycle")
-    func warningAtMinute45() {
+    @Test("T1 + T2: nothing asks during work; the break screen opens when work time is up")
+    func breakScreenAtTimeUp() {
         let h = SessionHarness()
         h.controller.send(.start)
+        h.advance(minutes: 49)
         #expect(h.controller.state == .working)
-        #expect(h.controller.workRemaining == TimeInterval(50 * 60))
-
-        h.advance(minutes: 44)
-        #expect(h.controller.state == .working)
-        h.advance(seconds: 59)
-        #expect(h.controller.state == .working)
-        h.advance(seconds: 1)
-        #expect(h.controller.state == .preBreakPending)
-        #expect(h.presenter.calls == [.closeResumePanel, .openNoteWindow(.pending)])
-
-        // Only once.
-        h.presenter.reset()
-        h.advance(seconds: 30)
         #expect(h.presenter.calls.isEmpty)
-    }
 
-    @Test("T14 + T15: Ask me later brings the note back at 3 and 1 min left, then the break screen asks")
-    func askLaterReminders() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.presenter.reset()
-
-        h.controller.askLater()
-        #expect(h.controller.state == .preBreakSnoozed)
-        #expect(h.controller.noteReminderAt == TimeInterval(3 * 60))
-        #expect(h.presenter.calls == [.closeNoteWindow])
-
-        h.advance(seconds: 119)
-        #expect(h.controller.state == .preBreakSnoozed)
-        h.advance(seconds: 1) // 3:00 left
-        #expect(h.controller.state == .preBreakPending)
-        #expect(h.presenter.calls.last == .openNoteWindow(.pending))
-
-        h.controller.askLater()
-        #expect(h.controller.noteReminderAt == TimeInterval(1 * 60))
-        h.advance(minutes: 2) // 1:00 left
-        #expect(h.controller.state == .preBreakPending)
-
-        h.controller.askLater()
-        #expect(h.controller.noteReminderAt == nil)
-        h.advance(seconds: 59)
-        #expect(h.controller.state == .preBreakSnoozed)
-        h.advance(seconds: 1) // time up with nothing written: ask on the break screen
-        #expect(h.controller.state == .breakNoteRequired)
-        #expect(h.controller.breakDeadline == nil)
-    }
-
-    @Test("Ask me later right before a reminder skips it")
-    func askLaterSkipsImminentReminder() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.advance(seconds: 115) // 3:05 left
-        h.controller.askLater()
-        #expect(h.controller.noteReminderAt == TimeInterval(1 * 60))
-    }
-
-    @Test("Write note now reopens the note window while snoozed")
-    func writeNoteNow() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.askLater()
-        h.presenter.reset()
-        h.controller.writeNoteNow()
-        #expect(h.controller.state == .preBreakPending)
-        #expect(h.presenter.calls == [.openNoteWindow(.pending)])
-        #expect(h.controller.noteReminderAt == nil)
-    }
-
-    @Test("The draft survives Ask me later")
-    func draftSurvivesAskLater() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.draft = "- [ ] started typing"
-        h.controller.askLater()
-        h.controller.writeNoteNow()
-        #expect(h.controller.draft == "- [ ] started typing")
-    }
-
-    @Test("Stop while snoozed goes idle and drops the reminder")
-    func stopWhileSnoozed() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.askLater()
-        h.controller.send(.stop)
-        #expect(h.controller.state == .idle)
-        #expect(h.controller.noteReminderAt == nil)
-    }
-
-    @Test("T3 + T6: Save keeps working; the break starts on time with the saved note")
-    func saveKeepsWorking() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 46)
-        h.controller.send(.saveNote(markdown: "- [ ] write tests\n- [ ] "))
-        #expect(h.controller.state == .preBreakNoted)
-        #expect(h.noteStore.notes.first?.markdown == "- [ ] write tests")
-        #expect(h.presenter.calls.last == .closeNoteWindow)
-        #expect(h.controller.workRemaining == TimeInterval(4 * 60))
-
-        h.advance(minutes: 3)
-        #expect(h.controller.state == .preBreakNoted)
         h.advance(minutes: 1)
-        #expect(h.controller.state == .onBreak)
-        #expect(h.controller.breakRemaining == TimeInterval(10 * 60))
-        #expect(h.noteStore.notes.count == 1)
-    }
-
-    @Test("T6: a break starting after Save keeps the note's save time")
-    func timeUpKeepsSaveTime() throws {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 46)
-        h.controller.send(.saveNote(markdown: "- [ ] a"))
-        let savedAt = try #require(h.noteStore.latest?.updatedAt)
-        h.advance(minutes: 4)
-        #expect(h.controller.state == .onBreak)
-        #expect(h.noteStore.latest?.updatedAt == savedAt)
-    }
-
-    @Test("T7: take a break now from the menu after saving")
-    func takeBreakNow() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.takeBreakNow() // not saved yet: ignored
-        #expect(h.controller.state == .preBreakPending)
-        h.saveNoteAndTakeBreak("- [ ] a")
-        #expect(h.controller.state == .onBreak)
-        #expect(h.controller.workRemaining == nil)
-        #expect(h.controller.breakRemaining == TimeInterval(10 * 60))
-        #expect(h.noteStore.latest?.markdown == "- [ ] a")
-    }
-
-    @Test("T8: Edit note updates the same record; no duplicate in history")
-    func editNoteUpdatesSameRecord() throws {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.send(.saveNote(markdown: "- [ ] first"))
-        let id = try #require(h.controller.currentNote?.id)
-
-        h.controller.editNote()
-        #expect(h.controller.state == .preBreakNoted)
-        #expect(h.controller.draft == "- [ ] first")
-        #expect(h.presenter.calls.last == .openNoteWindow(.edit))
-
-        h.controller.send(.saveNote(markdown: "- [ ] first\n- [ ] second"))
-        #expect(h.noteStore.notes.count == 1)
-        #expect(h.noteStore.notes.first?.id == id)
-        #expect(h.noteStore.notes.first?.markdown == "- [ ] first\n- [ ] second")
-    }
-
-    @Test("Edits in an open Edit note window are saved when time runs out")
-    func timeUpWhileEditingSavesEdits() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.send(.saveNote(markdown: "- [ ] first"))
-        h.controller.editNote()
-        h.controller.draft = "- [ ] first\n- [ ] added while editing"
-        h.advance(minutes: 5)
-        #expect(h.controller.state == .onBreak)
-        #expect(h.noteStore.notes.count == 1)
-        #expect(h.noteStore.latest?.markdown == "- [ ] first\n- [ ] added while editing")
-    }
-
-    @Test("Edit of an empty saved note opens with the todo template")
-    func editEmptyNote() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.send(.saveNote(markdown: "- [ ] "))
-        #expect(h.noteStore.latest?.markdown == "")
-        h.controller.editNote()
-        #expect(h.controller.draft == TodoMarkdown.template)
-    }
-
-    @Test("T5 + T9 + rule 1: nothing written means the break timer waits for the save")
-    func requiredNoteHoldsTheBreakTimer() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        #expect(h.controller.state == .preBreakPending)
-
-        h.advance(minutes: 5)
-        #expect(h.controller.state == .breakNoteRequired)
-        #expect(h.controller.breakRemaining == nil)
+        #expect(h.controller.state == .breakChoice)
+        #expect(h.presenter.calls == [.closeResumePanel, .showBreakOverlay(.choice)])
         #expect(h.controller.breakDeadline == nil)
-
-        // Writing takes 3 minutes; that time doesn't come out of the break.
-        h.advance(minutes: 3)
-        h.controller.draft = "- [ ] written on the break screen"
-        h.controller.send(.saveRequiredNote(markdown: h.controller.draft))
-        #expect(h.controller.state == .onBreak)
-        #expect(h.controller.breakRemaining == TimeInterval(10 * 60))
-        #expect(h.noteStore.latest?.markdown == "- [ ] written on the break screen")
     }
 
-    @Test("T5: notes being typed when time runs out are saved and the break starts")
-    func timeUpSavesTypedNotes() {
-        let h = SessionHarness()
+    @Test("T3 + T7 + T9: take a break, save the note, pick a length; the break runs for that length")
+    func takeBreakSaveAndPick() throws {
+        let h = SessionHarness(breakMinutes: 10)
         h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.draft = "- [ ] half done\n- [ ] "
+        h.advance(minutes: 50)
         h.presenter.reset()
 
-        h.advance(minutes: 5)
+        h.controller.takeBreak()
+        #expect(h.controller.state == .breakNote)
+        h.controller.draft = "- [ ] Continue the settings screen layout\n- [ ] "
+        h.controller.saveNote()
+        #expect(h.controller.state == .breakLength)
+        let note = try #require(h.noteStore.latest)
+        #expect(note.markdown == "- [ ] Continue the settings screen layout")
+        #expect(h.controller.currentNote == note)
+        #expect(h.controller.breakDeadline == nil)
+
+        h.controller.pickBreakLength(minutes: 15)
         #expect(h.controller.state == .onBreak)
-        #expect(h.controller.breakRemaining == TimeInterval(10 * 60))
-        #expect(h.noteStore.latest?.markdown == "- [ ] half done")
-        #expect(h.presenter.calls == [.closeNoteWindow, .showBreakOverlay(.running)])
+        #expect(h.controller.breakRemaining == TimeInterval(15 * 60))
+        #expect(h.presenter.calls == [.showBreakOverlay(.note), .showBreakOverlay(.length), .showBreakOverlay(.running)])
+        #expect(h.settings.value.breakMinutes == 10)
     }
 
-    @Test("T5: notes typed before Ask me later are saved at time up too")
-    func timeUpSavesSnoozedDraft() {
+    @Test("T8: Skip notes saves nothing, and no Welcome back panel opens after the break")
+    func skipNotes() {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.draft = "- [ ] typed, then snoozed"
-        h.controller.askLater()
-        h.controller.writeNoteNow()
-        h.controller.askLater()
-        h.controller.askLater() // ignored: already snoozed
-        h.advance(minutes: 5)
-        #expect(h.controller.state == .onBreak)
-        #expect(h.noteStore.latest?.markdown == "- [ ] typed, then snoozed")
+        h.advance(minutes: 50)
+        h.controller.takeBreak()
+        h.controller.draft = "- [ ] typed but skipped"
+        h.controller.skipNote()
+        #expect(h.controller.state == .breakLength)
+        #expect(h.noteStore.notes.isEmpty)
+        #expect(!h.controller.hasNoteThisCycle)
+
+        h.controller.pickBreakLength(minutes: 10)
+        h.advance(minutes: 10)
+        h.presenter.reset()
+        h.controller.send(.letsGo)
+        #expect(h.presenter.calls == [.hideBreakOverlay])
     }
 
-    @Test("A todo cleared before saving doesn't stay in the note as an empty checkbox")
-    func clearedTodoIsDropped() {
+    @Test("Rule 1: time on the note and length steps never comes out of the break")
+    func breakTimerWaitsForTheLength() {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.saveNoteAndTakeBreak("- [ ] first\n- [ ] \n- [ ] third")
+        h.advance(minutes: 50)
+        h.advance(minutes: 2)
+        h.controller.takeBreak()
+        h.advance(minutes: 3)
+        h.controller.skipNote()
+        h.advance(minutes: 1)
+        #expect(h.controller.state == .breakLength)
+        h.controller.pickBreakLength(minutes: 5)
+        #expect(h.controller.breakRemaining == TimeInterval(5 * 60))
+    }
+
+    @Test("T4 + T5: 5 more minutes hides the break screen, then the note opens without asking again")
+    func moreTimeThenNote() {
+        let h = SessionHarness()
+        h.controller.send(.start)
+        h.advance(minutes: 50)
+        h.presenter.reset()
+
+        h.controller.moreTime()
+        #expect(h.controller.state == .extraTime)
+        #expect(h.presenter.calls == [.hideBreakOverlay])
+        #expect(h.controller.workRemaining == TimeInterval(5 * 60))
+        #expect(h.controller.workProgress == 0)
+
+        h.advance(minutes: 2.5)
+        #expect(abs((h.controller.workProgress ?? 0) - 0.5) < 0.0001)
+
+        h.advance(minutes: 2.5)
+        #expect(h.controller.state == .breakNote)
+        #expect(h.presenter.calls == [.hideBreakOverlay, .showBreakOverlay(.note)])
+    }
+
+    @Test("5 more minutes while locked starts frozen at its full length")
+    func moreTimeWhileLocked() {
+        let h = SessionHarness()
+        h.controller.send(.start)
+        h.advance(minutes: 50)
+        h.controller.systemPaused(.screenLocked)
+        h.controller.moreTime()
+        h.advance(minutes: 10)
+        #expect(h.controller.state == .extraTime)
+        #expect(h.controller.workRemaining == TimeInterval(5 * 60))
+        h.controller.systemResumed(.screenLocked)
+        h.advance(minutes: 5)
+        #expect(h.controller.state == .breakNote)
+    }
+
+    @Test("T6: Take a break now opens the note, from work or from the 5 extra minutes", arguments: [false, true])
+    func takeBreakNow(fromExtraTime: Bool) {
+        let h = SessionHarness()
+        h.controller.send(.start)
+        if fromExtraTime {
+            h.advance(minutes: 50)
+            h.controller.moreTime()
+        }
+        h.advance(minutes: 1)
+        h.presenter.reset()
+        h.controller.takeBreakNow()
+        #expect(h.controller.state == .breakNote)
+        #expect(h.presenter.calls == [.closeResumePanel, .showBreakOverlay(.note)])
+    }
+
+    @Test("The length step offers the fixed lengths plus the usual one from Settings", arguments: [
+        (10, [5, 10, 15, 20, 30]),
+        (7, [5, 7, 10, 15, 20, 30]),
+        (45, [5, 10, 15, 20, 30, 45]),
+        (1, [1, 5, 10, 15, 20, 30]),
+    ])
+    func lengthOptions(usual: Int, expected: [Int]) {
+        let h = SessionHarness(breakMinutes: usual)
+        h.controller.send(.start)
+        #expect(h.controller.breakLengthOptions == expected)
+    }
+
+    @Test("A picked length applies to this break only; the next break offers the usual again")
+    func pickedLengthIsForThisBreakOnly() {
+        let h = SessionHarness(breakMinutes: 10)
+        h.controller.send(.start)
+        h.takeBreakNow(saving: nil, minutes: 30)
+        #expect(h.controller.breakRemaining == TimeInterval(30 * 60))
+        h.advance(minutes: 30)
+        h.controller.send(.letsGo)
+        #expect(h.controller.cycleSettings.breakMinutes == 10)
+        #expect(h.controller.breakDuration == nil)
+    }
+
+    @Test("Notes typed on the note step drop empty todos when saved")
+    func emptyTodosDropped() {
+        let h = SessionHarness()
+        h.controller.send(.start)
+        h.takeBreakNow(saving: "- [ ] first\n- [ ] \n- [ ] third")
         #expect(h.noteStore.latest?.markdown == "- [ ] first\n- [ ] third")
     }
+
+    @Test("The draft starts empty in every cycle")
+    func draftResetsEachCycle() {
+        let h = SessionHarness()
+        h.controller.send(.start)
+        h.takeBreakNow(saving: "- [ ] a")
+        h.advance(minutes: 10)
+        h.controller.send(.letsGo)
+        #expect(h.controller.draft == TodoMarkdown.template)
+        #expect(h.controller.currentNote == nil)
+    }
+
+    // MARK: - Break and back (T10–T12)
 
     @Test("T10 + T11: chime at the end of the break, Let's go stops it and opens the resume panel")
     func breakOverAndLetsGo() throws {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.saveNoteAndTakeBreak("- [ ] resume here")
+        h.takeBreakNow(saving: "- [ ] resume here")
         let note = try #require(h.controller.currentNote)
 
         h.advance(minutes: 9)
@@ -277,16 +198,13 @@ struct SessionControllerTests {
         #expect(!h.chime.isPlaying)
         #expect(h.presenter.calls == [.hideBreakOverlay, .showResumePanel(note)])
         #expect(h.controller.workRemaining == TimeInterval(50 * 60))
-        #expect(h.controller.currentNote == nil)
-        #expect(h.controller.draft == TodoMarkdown.template)
     }
 
     @Test("T12: skip needs confirmation; Keep resting continues the break")
     func skipBreak() throws {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.saveNoteAndTakeBreak("- [ ] x")
+        h.takeBreakNow(saving: "- [ ] x")
         let note = try #require(h.controller.currentNote)
 
         h.controller.confirmSkipBreak() // no confirmation shown yet: nothing happens
@@ -306,9 +224,13 @@ struct SessionControllerTests {
         #expect(h.controller.workRemaining == TimeInterval(50 * 60))
     }
 
-    @Test("Skip confirmation can't be opened outside a running break")
-    func skipRequestOutsideBreak() {
+    @Test("Skip confirmation can't be opened outside a running break", arguments: [false, true])
+    func skipRequestOutsideBreak(onBreakScreen: Bool) {
         let h = SessionHarness()
+        if onBreakScreen {
+            h.controller.send(.start)
+            h.advance(minutes: 50)
+        }
         h.controller.requestSkipBreak()
         #expect(!h.controller.isSkipConfirmationPresented)
     }
@@ -317,35 +239,40 @@ struct SessionControllerTests {
     func breakEndsDuringSkipConfirmation() {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.saveNoteAndTakeBreak("")
+        h.takeBreakNow(saving: nil)
         h.controller.requestSkipBreak()
         h.advance(minutes: 10)
         #expect(h.controller.state == .breakOver)
         #expect(!h.controller.isSkipConfirmationPresented)
     }
 
-    @Test("T13: stop resets the timer")
-    func stop() {
+    // MARK: - Stop (T13)
+
+    @Test("T13: stop resets the timer, from work or the 5 extra minutes", arguments: [false, true])
+    func stop(fromExtraTime: Bool) {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 46)
+        if fromExtraTime {
+            h.advance(minutes: 50)
+            h.controller.moreTime()
+        }
+        h.advance(minutes: 1)
         h.controller.send(.stop)
         #expect(h.controller.state == .idle)
         #expect(h.controller.workRemaining == nil)
         #expect(h.controller.workDeadline == nil)
-        #expect(h.presenter.calls.last == .closeNoteWindow)
     }
 
-    @Test("Rule 8: the resume panel closes itself at the next warning")
-    func resumePanelClosesAtWarning() {
+    @Test("Stop is ignored on the break screen")
+    func stopIgnoredOnBreakScreen() {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 45)
-        #expect(h.presenter.calls.first == .closeResumePanel)
+        h.advance(minutes: 50)
+        h.controller.send(.stop)
+        #expect(h.controller.state == .breakChoice)
     }
 
-    // MARK: - Settings (rule 11)
+    // MARK: - Settings (rule 7)
 
     @Test("Duration changes mid-cycle apply from the next cycle")
     func settingsSnapshot() {
@@ -356,16 +283,19 @@ struct SessionControllerTests {
         h.advance(minutes: 10)
         #expect(h.controller.workRemaining == TimeInterval(40 * 60))
 
-        h.advance(minutes: 35)
-        h.saveNoteAndTakeBreak("")
+        h.advance(minutes: 40)
+        #expect(h.controller.breakLengthOptions.contains(10))
+        h.controller.takeBreak()
+        h.finishBreakSteps(saving: nil, minutes: h.controller.cycleSettings.breakMinutes)
         #expect(h.controller.breakRemaining == TimeInterval(10 * 60))
 
         h.advance(minutes: 10)
         h.controller.send(.letsGo)
         #expect(h.controller.workRemaining == TimeInterval(25 * 60))
+        #expect(h.controller.cycleSettings.breakMinutes == 5)
     }
 
-    // MARK: - Sleep and lock (rule 8)
+    // MARK: - Sleep and lock (rule 6)
 
     @Test("Screen lock pauses the work timer and resumes where it left off")
     func lockPausesWork() {
@@ -402,8 +332,7 @@ struct SessionControllerTests {
     func sleepDuringBreak() {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.saveNoteAndTakeBreak("")
+        h.takeBreakNow(saving: nil)
         h.controller.systemPaused(.sleep)
         h.clock.advance(minutes: 15) // no ticks while asleep
         #expect(h.controller.state == .onBreak)
@@ -412,21 +341,21 @@ struct SessionControllerTests {
         #expect(h.chime.isPlaying)
     }
 
-    @Test("Sleep in the warning window keeps the note window state")
-    func sleepDuringWarning() {
+    @Test("Sleep on the break screen keeps it waiting; the break timer hasn't started")
+    func sleepOnBreakScreen() {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 47)
+        h.advance(minutes: 50)
         h.controller.systemPaused(.sleep)
         h.clock.advance(minutes: 30)
         h.controller.systemResumed(.sleep)
-        #expect(h.controller.state == .preBreakPending)
-        #expect(h.controller.workRemaining == TimeInterval(3 * 60))
+        #expect(h.controller.state == .breakChoice)
+        #expect(h.controller.breakDeadline == nil)
     }
 
-    // MARK: - Pause from the menu (T16, T17)
+    // MARK: - Pause from the menu (T14, T15)
 
-    @Test("T16 + T17: Pause freezes the work timer, Resume continues from where it stopped")
+    @Test("T14 + T15: Pause freezes the work timer, Resume continues from where it stopped")
     func pauseAndResume() {
         let h = SessionHarness()
         h.controller.send(.start)
@@ -443,20 +372,18 @@ struct SessionControllerTests {
         #expect(h.controller.workRemaining == TimeInterval(35 * 60))
     }
 
-    @Test("Paused in the last minutes: no reminder and no break until Resume")
+    @Test("Paused in the last minute: no break screen until Resume")
     func pauseHoldsTheBreak() {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.askLater()
+        h.advance(minutes: 49)
         h.controller.pause()
         h.advance(minutes: 30)
-        #expect(h.controller.state == .preBreakSnoozed)
-        #expect(h.controller.breakDeadline == nil)
+        #expect(h.controller.state == .working)
 
         h.controller.resume()
-        h.advance(minutes: 2) // 3:00 left: the reminder comes back
-        #expect(h.controller.state == .preBreakPending)
+        h.advance(minutes: 1)
+        #expect(h.controller.state == .breakChoice)
     }
 
     @Test("Pause and lock overlap: the timer runs only after both end")
@@ -478,10 +405,9 @@ struct SessionControllerTests {
     func pauseClearedAtBreakAndStop() {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.send(.saveNote(markdown: "- [ ] x"))
+        h.advance(minutes: 10)
         h.controller.pause()
-        h.controller.takeBreakNow()
+        h.takeBreakNow(saving: "- [ ] x")
         #expect(h.controller.state == .onBreak)
         #expect(!h.controller.isPausedByUser)
         h.controller.requestSkipBreak()
@@ -498,213 +424,26 @@ struct SessionControllerTests {
         #expect(h.controller.workRemaining == TimeInterval(45 * 60))
     }
 
-    // MARK: - Skipping the note (T18-T21)
-
-    @Test("T18 + T19: Skip keeps working; the break starts on time and nothing is saved or shown after")
-    func skipNoteThenBreak() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.presenter.reset()
-
-        h.controller.skipNote()
-        #expect(h.controller.state == .preBreakSkipped)
-        #expect(h.presenter.calls == [.closeNoteWindow])
-
-        h.advance(minutes: 3) // no reminders after skipping
-        #expect(h.controller.state == .preBreakSkipped)
-        h.advance(minutes: 2)
-        #expect(h.controller.state == .onBreak)
-        #expect(h.controller.breakDeadline != nil)
-        #expect(h.noteStore.notes.isEmpty)
-        #expect(!h.controller.hasNoteThisCycle) // the break cards don't promise a note
-
-        h.advance(minutes: 10)
-        h.presenter.reset()
-        h.controller.send(.letsGo)
-        #expect(h.controller.state == .working)
-        #expect(h.presenter.calls == [.hideBreakOverlay]) // no Welcome back without a note
-    }
-
-    @Test("A skipped cycle doesn't show the previous cycle's note after the break")
-    func skippedCycleShowsNoOldNote() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.saveNoteAndTakeBreak("- [ ] earlier note")
-        h.advance(minutes: 10)
-        h.controller.send(.letsGo)
-
-        h.advance(minutes: 45)
-        h.controller.skipNote()
-        h.controller.takeBreakNow()
-        #expect(h.controller.state == .onBreak)
-        h.controller.requestSkipBreak()
-        h.presenter.reset()
-        h.controller.confirmSkipBreak()
-        #expect(h.presenter.calls == [.hideBreakOverlay])
-        #expect(h.noteStore.notes.count == 1)
-    }
-
-    @Test("T20: Write note now after skipping brings back what was typed")
-    func writeNoteAfterSkipping() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.draft = "- [ ] half a thought"
-        h.controller.skipNote()
-        h.presenter.reset()
-
-        h.controller.writeNoteNow()
-        #expect(h.controller.state == .preBreakPending)
-        #expect(h.presenter.calls == [.openNoteWindow(.pending)])
-        #expect(h.controller.draft == "- [ ] half a thought")
-        h.controller.send(.saveNote(markdown: h.controller.draft))
-        #expect(h.controller.state == .preBreakNoted)
-        #expect(h.noteStore.notes.count == 1)
-    }
-
-    @Test("T21: Skip on the break note card starts the break without a note")
-    func skipOnBreakNoteCard() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 50)
-        #expect(h.controller.state == .breakNoteRequired)
-        h.presenter.reset()
-
-        h.controller.skipNote()
-        #expect(h.controller.state == .onBreak)
-        #expect(h.presenter.calls == [.showBreakOverlay(.running)])
-        #expect(h.controller.breakRemaining == TimeInterval(10 * 60))
-        #expect(h.noteStore.notes.isEmpty)
-    }
-
-    // MARK: - Snooze the break (T22)
-
-    @Test("T22: snoozing a running break gives 5 more min of work, then a full break; only once")
-    func postponeRunningBreak() throws {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.send(.saveNote(markdown: "- [ ] Finish the login screen"))
-        h.advance(minutes: 5)
-        #expect(h.controller.state == .onBreak)
-        #expect(h.controller.canPostponeBreak)
-        h.advance(minutes: 2)
-        h.presenter.reset()
-
-        h.controller.postponeBreak()
-        #expect(h.controller.state == .preBreakNoted)
-        #expect(h.presenter.calls == [.hideBreakOverlay])
-        #expect(h.controller.workRemaining == SessionRules.breakPostpone)
-        #expect(h.controller.breakDeadline == nil)
-        #expect(h.controller.hasPostponedBreak)
-
-        h.advance(seconds: SessionRules.breakPostpone - 1)
-        #expect(h.controller.state == .preBreakNoted)
-        h.advance(seconds: 1)
-        #expect(h.controller.state == .onBreak)
-        // The break starts again from the beginning, with the same note (no second record).
-        #expect(h.controller.breakRemaining == TimeInterval(10 * 60))
-        #expect(h.noteStore.notes.count == 1)
-
-        #expect(!h.controller.canPostponeBreak)
-        h.controller.postponeBreak()
-        #expect(h.controller.state == .onBreak)
-    }
-
-    @Test("T22: snoozing the note card brings no reminders; the break screen asks again at time up")
-    func postponeNoteCard() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 50)
-        #expect(h.controller.state == .breakNoteRequired)
-        h.presenter.reset()
-
-        h.controller.postponeBreak()
-        #expect(h.controller.state == .preBreakSnoozed)
-        #expect(h.controller.noteReminderAt == nil)
-        #expect(h.presenter.calls == [.hideBreakOverlay])
-
-        h.advance(minutes: 4)
-        #expect(h.controller.state == .preBreakSnoozed)
-        #expect(!h.presenter.calls.contains(.openNoteWindow(.pending)))
-        h.advance(minutes: 1)
-        #expect(h.controller.state == .breakNoteRequired)
-        #expect(h.controller.breakDeadline == nil)
-        #expect(!h.controller.canPostponeBreak)
-    }
-
-    @Test("T22: notes typed on the note card before snoozing are saved at time up")
-    func postponeNoteCardKeepsDraft() throws {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 50)
-        h.controller.draft = "- [ ] Reply to the review"
-        h.controller.postponeBreak()
-        h.advance(minutes: 5)
-        #expect(h.controller.state == .onBreak)
-        #expect(try #require(h.noteStore.notes.first).markdown == "- [ ] Reply to the review")
-    }
-
-    @Test("T22: a break whose note was skipped stays without a note after snoozing")
-    func postponeSkippedBreak() {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 50)
-        h.controller.skipNote()
-        h.controller.postponeBreak()
-        #expect(h.controller.state == .preBreakSkipped)
-        h.advance(minutes: 5)
-        #expect(h.controller.state == .onBreak)
-        #expect(h.noteStore.notes.isEmpty)
-    }
-
-    @Test("T22: every cycle gets its own snooze; none while the skip confirmation is open")
-    func postponeOncePerCycle() {
-        let h = SessionHarness(workMinutes: 10, breakMinutes: 1)
-        h.controller.send(.start)
-        h.advance(minutes: 10)
-        h.controller.postponeBreak()
-        h.advance(minutes: 5)
-        h.controller.skipNote()
-        h.advance(minutes: 1)
-        h.controller.send(.letsGo)
-        #expect(!h.controller.hasPostponedBreak)
-
-        h.advance(minutes: 10)
-        h.controller.skipNote()
-        h.controller.requestSkipBreak()
-        #expect(!h.controller.canPostponeBreak)
-        h.controller.postponeBreak()
-        #expect(h.controller.state == .onBreak)
-        h.controller.cancelSkipBreak()
-        #expect(h.controller.canPostponeBreak)
-    }
-
     // MARK: - Derived values
 
-    @Test("Work end time and break progress")
+    @Test("Work end time and break progress follow the picked length")
     func derivedValues() {
         let h = SessionHarness()
         h.controller.send(.start)
         #expect(h.controller.workEndsAt == h.clock.now.addingTimeInterval(50 * 60))
-        h.advance(minutes: 45)
-        h.saveNoteAndTakeBreak("")
+        h.takeBreakNow(saving: nil, minutes: 20)
         #expect(h.controller.breakProgress == 0)
         h.advance(minutes: 5)
-        #expect(abs(h.controller.breakProgress - 0.5) < 0.0001)
-        #expect(h.controller.breakEndsAt == h.clock.now.addingTimeInterval(5 * 60))
+        #expect(abs(h.controller.breakProgress - 0.25) < 0.0001)
+        #expect(h.controller.breakEndsAt == h.clock.now.addingTimeInterval(15 * 60))
     }
 
-    @Test("A late tick still goes through the warning before time up")
+    @Test("A late tick past time up opens the break screen once")
     func lateTick() {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 51)
-        #expect(h.controller.state == .breakNoteRequired)
-        #expect(h.presenter.calls == [
-            .closeResumePanel, .openNoteWindow(.pending), .closeNoteWindow, .showBreakOverlay(.noteRequired),
-        ])
+        h.advance(minutes: 55)
+        #expect(h.controller.state == .breakChoice)
+        #expect(h.presenter.calls == [.closeResumePanel, .showBreakOverlay(.choice)])
     }
 }

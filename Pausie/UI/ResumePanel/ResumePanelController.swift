@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Shows the resume panel at the top right: after "Let's go!" / skip (T11, T12) or when a note is picked
 /// from Recent notes. It closes itself after 15 s (paused while the pointer is over it), when the user
-/// closes it, or at the next warning (rule 8). The note stays reachable from Recent notes.
+/// closes it, or when the next break screen opens. The note stays reachable from Recent notes.
 @MainActor
 final class ResumePanelController {
     private var panel: ResumePanel?

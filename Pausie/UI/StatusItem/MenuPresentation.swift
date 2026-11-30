@@ -7,9 +7,7 @@ struct MenuPresentation: Equatable {
         case pause
         case resume
         case stop
-        case writeNote
         case takeBreakNow
-        case editNote
         case skipBreak
         case recentNotes
         case settings
@@ -27,7 +25,7 @@ struct MenuPresentation: Equatable {
 
     /// Menu bar title next to the icon. `nil` = icon only.
     let title: String?
-    /// Paused from the menu (T16): the menu bar shows a pause sign before the countdown.
+    /// Paused from the menu (T14): the menu bar shows a pause sign before the countdown.
     let isPaused: Bool
     let header: Header
     let rows: [Row]
@@ -71,19 +69,20 @@ struct MenuPresentation: Equatable {
 
     // MARK: - Title
 
-    /// Icon only in `idle`; `mm:ss` while working or on break; "Break" while the note is required; `00:00` when over.
+    /// Icon only in `idle`; `mm:ss` while working or on break; "Break" while the break screen asks before
+    /// the timer starts; "Ready!" when the break is over.
     static func makeTitle(_ snapshot: Snapshot) -> String? {
         switch snapshot.state {
         case .idle:
             nil
-        case .working, .preBreakPending, .preBreakSnoozed, .preBreakNoted, .preBreakSkipped:
+        case .working, .extraTime:
             snapshot.workRemaining.map(TimeFormat.countdown)
-        case .breakNoteRequired:
+        case .breakChoice, .breakNote, .breakLength:
             L10n.t(.menubarTitleBreak)
         case .onBreak:
             snapshot.breakRemaining.map(TimeFormat.countdown)
         case .breakOver:
-            TimeFormat.countdown(0)
+            L10n.t(.menubarTitleReady)
         }
     }
 
@@ -92,6 +91,7 @@ struct MenuPresentation: Equatable {
     static func makeHeader(_ snapshot: Snapshot) -> Header {
         let remaining = TimeFormat.countdown(snapshot.workRemaining ?? 0)
         let workEnd = snapshot.workEndsAt.map(TimeFormat.clockTime) ?? ""
+        let extraMinutes = ["minutes": TimeFormat.number(SessionRules.extraTimeMinutes)]
         // Paused from the menu: the break time isn't known until Resume, so only the time left is shown.
         if snapshot.isPaused, snapshot.state.isWorkPhase {
             return Header(
@@ -109,32 +109,39 @@ struct MenuPresentation: Equatable {
                 subtitle: L10n.t(.menuHeaderIdleSubtitle),
                 progress: nil
             )
-        case .working, .preBreakPending, .preBreakSnoozed:
+        case .working:
             return Header(
                 pose: .focused,
                 title: L10n.t(.menuHeaderWorkingTitle),
                 subtitle: L10n.t(.menuHeaderWorkingSubtitle, ["remaining": remaining, "time": workEnd]),
                 progress: snapshot.workProgress ?? 0
             )
-        case .preBreakNoted:
-            return Header(
-                pose: .takingNotes,
-                title: L10n.t(.menuHeaderNotedTitle),
-                subtitle: L10n.t(.menuHeaderNotedSubtitle, ["remaining": remaining]),
-                progress: snapshot.workProgress ?? 0
-            )
-        case .preBreakSkipped:
+        case .extraTime:
             return Header(
                 pose: .focused,
-                title: L10n.t(.menuHeaderSkippedTitle),
-                subtitle: L10n.t(.menuHeaderSkippedSubtitle, ["remaining": remaining]),
+                title: L10n.t(.menuHeaderExtraTimeTitle, extraMinutes),
+                subtitle: L10n.t(.menuHeaderWorkingSubtitle, ["remaining": remaining, "time": workEnd]),
                 progress: snapshot.workProgress ?? 0
             )
-        case .breakNoteRequired:
+        case .breakChoice:
+            return Header(
+                pose: .breakTime,
+                title: L10n.t(.menuHeaderBreakChoiceTitle),
+                subtitle: L10n.t(.menuHeaderBreakChoiceSubtitle, extraMinutes),
+                progress: nil
+            )
+        case .breakNote:
             return Header(
                 pose: .takingNotes,
-                title: L10n.t(.menuHeaderNoteRequiredTitle),
-                subtitle: L10n.t(.menuHeaderNoteRequiredSubtitle),
+                title: L10n.t(.menuHeaderBreakNoteTitle),
+                subtitle: L10n.t(.menuHeaderBreakNoteSubtitle),
+                progress: nil
+            )
+        case .breakLength:
+            return Header(
+                pose: .thinking,
+                title: L10n.t(.menuHeaderBreakLengthTitle),
+                subtitle: L10n.t(.menuHeaderBreakLengthSubtitle),
                 progress: nil
             )
         case .onBreak:
@@ -157,7 +164,7 @@ struct MenuPresentation: Equatable {
         }
     }
 
-    // MARK: - Rows (screen 01)
+    // MARK: - Rows
 
     /// In work states Pause (or Resume) is the first row, where idle has "Start focus session".
     static func makeRows(for state: SessionState, isPaused: Bool = false) -> [Row] {
@@ -167,17 +174,11 @@ struct MenuPresentation: Equatable {
         switch state {
         case .idle:
             return [.separator, .start, .separator] + common + [.separator, .quit]
-        case .working, .preBreakPending:
-            return [.separator, pauseRow] + workTail
-        case .preBreakSnoozed:
-            return [.separator, pauseRow, .writeNote] + workTail
-        case .preBreakNoted:
-            return [.separator, pauseRow, .takeBreakNow, .editNote] + workTail
-        case .preBreakSkipped:
-            return [.separator, pauseRow, .takeBreakNow, .writeNote] + workTail
+        case .working, .extraTime:
+            return [.separator, pauseRow, .takeBreakNow] + workTail
         case .onBreak:
             return [.separator, .skipBreak, .separator] + common + [.separator, .quit]
-        case .breakNoteRequired, .breakOver:
+        case .breakChoice, .breakNote, .breakLength, .breakOver:
             return [.separator] + common + [.separator, .quit]
         }
     }

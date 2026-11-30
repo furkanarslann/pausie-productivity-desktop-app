@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Status item content: the template icon and the countdown, whose changing digits roll in. While paused
-/// from the menu (T16) a pause sign sits before the frozen countdown.
+/// from the menu (T14) a pause sign sits before the frozen countdown.
 struct StatusItemLabel: View {
     let session: SessionController
     let icon: NSImage?

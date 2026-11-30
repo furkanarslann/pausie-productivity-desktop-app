@@ -54,7 +54,7 @@ struct DurationStepper: View {
         min(range.upperBound, (value / step + 1) * step)
     }
 
-    /// Moves to the previous multiple of `step`, clamped to the range (so 10 → 6 for work, the minimum).
+    /// Moves to the previous multiple of `step`, clamped to the range (so 7 → 5 for work, the minimum).
     nonisolated static func decrement(_ value: Int, step: Int, range: ClosedRange<Int>) -> Int {
         max(range.lowerBound, ((value - 1) / step) * step)
     }

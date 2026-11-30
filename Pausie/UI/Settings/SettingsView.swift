@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Screen 09. Durations apply on Save (from the next cycle, rule 9); the break sound and appearance
+/// Screen 09. Durations apply on Save (from the next cycle, rule 7); the break sound and appearance
 /// apply right away. Picking a sound plays a preview.
 struct SettingsView: View {
     let store: SettingsStore
@@ -21,16 +21,13 @@ struct SettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Settings.contentSpacing) {
             header
-            VStack(alignment: .leading, spacing: Metrics.Settings.groupSpacing) {
-                row(L10n.t(.settingsWorkLabel)) {
-                    DurationStepper(
-                        minutes: $workMinutes,
-                        range: Settings.workMinutesRange,
-                        step: SettingsStep.work,
-                        accessibilityLabel: L10n.t(.settingsWorkLabel)
-                    )
-                }
-                helpText(L10n.t(.settingsWorkHelp, ["minutes": TimeFormat.number(SessionRules.warningLeadMinutes)]))
+            row(L10n.t(.settingsWorkLabel)) {
+                DurationStepper(
+                    minutes: $workMinutes,
+                    range: Settings.workMinutesRange,
+                    step: SettingsStep.work,
+                    accessibilityLabel: L10n.t(.settingsWorkLabel)
+                )
             }
             row(L10n.t(.settingsBreakLabel)) {
                 DurationStepper(

@@ -112,10 +112,10 @@ struct SettingsTests {
 
     @Test("Work can't be 5 min or less; break is at least 1")
     func validation() {
-        #expect(!Settings(workMinutes: 5, breakMinutes: 10).isValid)
-        #expect(Settings(workMinutes: 6, breakMinutes: 1).isValid)
+        #expect(!Settings(workMinutes: 4, breakMinutes: 10).isValid)
+        #expect(Settings(workMinutes: 5, breakMinutes: 1).isValid)
         #expect(!Settings(workMinutes: 50, breakMinutes: 0).isValid)
-        #expect(Settings(workMinutes: 3, breakMinutes: 0).validated() == Settings(workMinutes: 6, breakMinutes: 1))
+        #expect(Settings(workMinutes: 3, breakMinutes: 0).validated() == Settings(workMinutes: 5, breakMinutes: 1))
     }
 
     @Test("SettingsStore persists and applies appearance immediately")

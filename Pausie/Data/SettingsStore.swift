@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Persists `Settings` in `UserDefaults`. Durations are read by `SessionController` at the start of
-/// each cycle (spec rule 11); appearance and the break sound apply as soon as they change.
+/// each cycle (rule 7); appearance and the break sound apply as soon as they change.
 @MainActor
 @Observable
 final class SettingsStore {

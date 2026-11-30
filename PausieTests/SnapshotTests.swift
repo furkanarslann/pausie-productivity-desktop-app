@@ -45,38 +45,36 @@ struct SnapshotTests {
             h.controller.send(.stop)
         case .working:
             h.advance(minutes: 7.7)
-        case .preBreakPending:
-            h.advance(minutes: 45.13)
-            h.controller.draft = "- [ ] Finish validation on the login screen\n- [ ] Reply to PR review comments\n- [ ] "
-        case .preBreakSnoozed:
-            h.advance(minutes: 45)
-            h.controller.askLater()
-            h.advance(minutes: 1.8)
-        case .preBreakNoted:
-            h.advance(minutes: 45)
-            h.controller.send(.saveNote(markdown: "- [ ] Finish validation"))
-            h.advance(minutes: 1.8)
-        case .preBreakSkipped:
-            h.advance(minutes: 45)
-            h.controller.skipNote()
-            h.advance(minutes: 1.8)
-        case .breakNoteRequired:
+        case .extraTime:
             h.advance(minutes: 50)
+            h.controller.moreTime()
+            h.advance(minutes: 0.8)
+        case .breakChoice:
+            h.advance(minutes: 50)
+        case .breakNote:
+            h.advance(minutes: 50)
+            h.controller.takeBreak()
             h.controller.draft = "- [ ] Continue the settings screen layout\n- [ ] "
+        case .breakLength:
+            h.advance(minutes: 50)
+            h.controller.takeBreak()
+            h.controller.skipNote()
         case .onBreak:
-            h.advance(minutes: 45)
-            h.saveNoteAndTakeBreak("- [ ] Finish validation on the login screen\n- [ ] Reply to PR review comments")
+            h.advance(minutes: 50)
+            h.controller.takeBreak()
+            h.finishBreakSteps(saving: "- [ ] Finish validation on the login screen\n- [ ] Reply to PR review comments")
             h.advance(minutes: 1.3)
         case .breakOver:
-            h.advance(minutes: 45)
-            h.saveNoteAndTakeBreak("- [ ] a")
+            h.advance(minutes: 50)
+            h.controller.takeBreak()
+            h.finishBreakSteps(saving: "- [ ] a")
             h.advance(minutes: 10)
         }
         return h
     }
 
     @Test func menuHeaders() throws {
-        for state in [SessionState.idle, .working, .preBreakSnoozed, .preBreakNoted, .preBreakSkipped, .onBreak, .breakNoteRequired, .breakOver] {
+        for state in [SessionState.idle, .working, .extraTime, .breakChoice, .breakNote, .breakLength, .onBreak, .breakOver] {
             let h = harness(at: state)
             try render("01-menu-header-\(state)", MenuHeaderContent(header: MenuPresentation(session: h.controller).header)
                 .background(Color(.surfaceWindow)))
@@ -91,7 +89,9 @@ struct SnapshotTests {
         let icon = PausieAsset.menuBarIcon()
         try render("00-status-item-working", StatusItemLabel(session: harness(at: .working).controller, icon: icon)
             .frame(height: 24))
-        try render("00-status-item-note-required", StatusItemLabel(session: harness(at: .breakNoteRequired).controller, icon: icon)
+        try render("00-status-item-break-screen", StatusItemLabel(session: harness(at: .breakChoice).controller, icon: icon)
+            .frame(height: 24))
+        try render("00-status-item-ready", StatusItemLabel(session: harness(at: .breakOver).controller, icon: icon)
             .frame(height: 24))
         let paused = harness(at: .working)
         paused.controller.pause()
@@ -99,15 +99,20 @@ struct SnapshotTests {
             .frame(height: 24))
     }
 
-    @Test func noteWindow() throws {
-        let h = harness(at: .preBreakPending)
-        try render("03-note-window-pending", NoteWindowView(session: h.controller, mode: .pending))
-        try render("03-note-window-edit", NoteWindowView(session: h.controller, mode: .edit))
+    @Test func breakScreen() throws {
+        try render("02-break-choice", BreakChoiceView(session: harness(at: .breakChoice).controller))
+        try render("03-break-note", BreakNoteView(session: harness(at: .breakNote).controller))
+        try render("04-break-length", BreakLengthView(session: harness(at: .breakLength).controller))
+        let unusual = SessionHarness(breakMinutes: 7)
+        unusual.controller.send(.start)
+        unusual.advance(minutes: 50)
+        unusual.controller.takeBreak()
+        unusual.controller.skipNote()
+        try render("04-break-length-unusual-usual", BreakLengthView(session: unusual.controller))
     }
 
     @Test func breakCards() throws {
-        try render("04-break-note-required", BreakCardView(session: harness(at: .breakNoteRequired).controller, mode: .noteRequired))
-        try render("05-break-running", BreakCardView(session: harness(at: .onBreak).controller, mode: .running))
+        try render("05-break-running", BreakCardView(session: harness(at: .onBreak).controller))
         let h = harness(at: .onBreak)
         try render("06-skip-confirm", SkipConfirmView(session: h.controller))
         let settings = SettingsStore(defaults: UserDefaults(suiteName: "PausieSnapshots-\(UUID().uuidString)")!)
@@ -142,13 +147,13 @@ struct SnapshotTests {
             TodoRow(text: "Done thing", checked: true)
             PausieBubble(text: "Take a real break. I have your note.")
         })
-        try render("components-editor-focused", EditorBox(style: Metrics.Editor.roomy, isFocused: true) {
-            VStack(alignment: .leading, spacing: Metrics.Editor.roomy.rowSpacing) {
+        try render("components-editor-focused", EditorBox(isFocused: true) {
+            VStack(alignment: .leading, spacing: Metrics.Editor.compact.rowSpacing) {
                 TodoRow(text: "Finish validation on the login screen")
                 TodoRow(text: "Reply to PR review comments")
                 TodoRow(text: "Check the API error states")
             }
         }
-        .frame(width: Metrics.NoteWindow.width - Metrics.NoteWindow.contentPadding.leading - Metrics.NoteWindow.contentPadding.trailing))
+        .frame(width: Metrics.BreakFlow.width - Metrics.BreakFlow.padding.leading - Metrics.BreakFlow.padding.trailing))
     }
 }

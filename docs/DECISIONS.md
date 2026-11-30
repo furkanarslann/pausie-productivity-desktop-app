@@ -69,6 +69,8 @@ technical choice made while building, within the spec's intent.
   editor when it opens (it no longer waits at the top right without the keyboard). The break card shows
   the relaxed pose inside a ring whose arc is the time left.
 - **Supersedes:** Figma screen 03 (top-right 460 pt window) and the guide's "top right" placement.
+- **Superseded in part by:** D21. The note window is gone; the note is asked on the break screen. The ring
+  stays.
 
 ### D8 · Window sizing without AppKit's automatic sizing (crash fix)
 - **Date:** 2026-11-10 · **Requested by:** Implementation (fix for a crash Furkan hit) · **Commit:** `18c3643`
@@ -83,6 +85,7 @@ technical choice made while building, within the spec's intent.
   after that, the break screen asks at time up. A reminder less than 10 s away is skipped. The menu
   offers "Write note now" meanwhile, and the draft is kept.
 - **Why:** Lets the user postpone writing without losing the reminder.
+- **Superseded by:** D21. Nothing asks for the note during work any more.
 
 ### D10 · Notes are never lost when work time runs out
 - **Date:** 2026-11-10 · **Requested by:** Furkan · **Commit:** `86b33c6` (extended in `638a9b0`)
@@ -90,6 +93,8 @@ technical choice made while building, within the spec's intent.
   screen appears only if nothing was written. Edits in an open "Edit note" window are saved at time up or
   on "Take a break now" (T6, T7); saving identical text keeps the original save time.
 - **Supersedes:** Spec T5 (always show the note-required screen at time up).
+- **Superseded by:** D21. The note is written only on the break screen, which waits for "Save notes" or
+  "Skip notes".
 
 ### D11 · Wrapping todos; ↑/↓ through wrapped lines
 - **Date:** 2026-11-10 · **Requested by:** Furkan (bug: caret disappeared moving between todos) · **Commit:** `86b33c6`
@@ -113,6 +118,7 @@ technical choice made while building, within the spec's intent.
 - **Supersedes:** Spec T4 and the note window's two buttons ("Save & keep working", "Save & take a break").
 - **Note:** An interim version in `86b33c6` had removed "Save & keep working", the saved-note state,
   "Take a break now" and "Edit note"; this decision restored them in the form above.
+- **Superseded by:** D21. The note window and "Edit note" are gone; "Take a break now" stays in the menu.
 
 ### D14 · Crisp strokes on 1x displays; an edge on secondary buttons
 - **Date:** 2026-11-10 · **Requested by:** Furkan (light mode on a 27" 1080p monitor) · **Commit:** the
@@ -184,6 +190,8 @@ technical choice made while building, within the spec's intent.
   saved note), and the "Welcome back!" panel's fallback to the latest saved note.
 - **Why:** Not every session has something worth noting. Saving empty notes instead would push real
   notes out of the last 5 in Recent notes.
+- **Superseded by:** D21. Skipping is now "Skip notes" on the break screen's note step; a skipped cycle
+  still saves nothing and opens no "Welcome back!" panel.
 
 ### D18 · The note panel's header depends on where it was opened
 - **Date:** 2026-11-13 · **Requested by:** Furkan · **Commit:** the commit that mentions D18
@@ -210,6 +218,8 @@ technical choice made while building, within the spec's intent.
   Figma had no way to postpone a break.
 - **Why:** The break screen can arrive in the middle of a task; 5 minutes to finish it is better than
   skipping the break.
+- **Superseded by:** D21. "5 more minutes" moved to the first step of the break screen; the break cards no
+  longer have a snooze button.
 
 ### D20 · Upbeat music written for Pausie instead of the classical clips
 - **Date:** 2026-11-16 · **Requested by:** Furkan · **Commit:** the commit that mentions D20
@@ -226,3 +236,40 @@ technical choice made while building, within the spec's intent.
 - **Supersedes:** The music part of D15.
 - **Why:** Furkan found the classical pieces too heavy for the end of a break and wanted something
   energetic and alarm-like that is still easy on the ears.
+
+### D21 · Simpler break flow: one break screen in three steps (Figma v2)
+- **Date:** 2026-12-01 · **Requested by:** Furkan (Figma section "v2", node 47:357) · **Commit:** the
+  commit that mentions D21 (`git log --grep D21`)
+- **Decision:**
+  - Nothing asks for the note during work. The note window that opened 5 min before the break, "Ask me
+    later" and its reminders, "Skip note for this session", and the menu rows "Write note now" and
+    "Edit note" are gone.
+  - When work time is up the break screen asks in three steps, and the break timer waits for all of
+    them (rule 1):
+    1. "50 minutes done, nice!" with two figure cards: **Take a break** and **5 more minutes** ("Once
+       per session"). Hovering a card grows it about 6% with a spring, a 2pt `brand/primary` edge and a
+       shadow.
+    2. "Where did you leave off?": the todo editor with **Skip notes** (quiet, left) and **Save notes**
+       (filled, right, ⌘Return) side by side.
+    3. "How long do you need?": tiles for 5, 10, 15, 20 and 30 min. The usual length from Settings has
+       a thin `text/secondary` edge (if it isn't one of the five, it joins them as a sixth tile, in
+       order). Picking a tile starts the break with that length at once; Return picks the usual. The
+       length applies to this break only; Settings keep the usual one.
+  - **5 more minutes** gives 5 minutes of work once per cycle (the menu says "5 more minutes" with its
+    own time left), then the break screen opens at step 2 as if "Take a break" was pressed.
+  - **Take a break now** is in the menu while working and during the 5 minutes; it opens step 2.
+  - After the break the menu bar says **Ready!** instead of `00:00`, until "Let's go!".
+  - Esc does nothing on the break screen; the menu bar title reads "Break" on all three steps.
+  - The work session minimum is 5 min (it was 6, one more than the old 5 min note lead), and the
+    Settings line explaining the lead is gone.
+  - States: `breakChoice`, `breakNote`, `breakLength` and `extraTime` replace `preBreakPending`,
+    `preBreakSnoozed`, `preBreakNoted`, `preBreakSkipped` and `breakNoteRequired`. Transitions are
+    renumbered T1–T15; T1 and T10–T13 keep their meaning, Pause and Resume are now T14 and T15.
+- **Supersedes:** D9, D10, D13, D17 and D19 (marked above), the note window part of D7, the spec's
+  5-min warning (T2–T9, T14, T15, T18–T22 and their rules), and Figma screens 03, 03b, 04 and 10, which
+  v2 · 01–03 replace. The "Welcome back!" panel now closes when the next break screen opens instead of
+  at the 5-min warning.
+- **Why:** Furkan found the old "Time for a break" card too busy and the note prompt 5 minutes before
+  the break an interruption. Asking once, at the end of the session, in small steps is calmer, and
+  picking the length per break fits days when a short or a long rest is needed. He chose the order
+  (note first, then length) and the thin outline for the usual length in the Figma review.

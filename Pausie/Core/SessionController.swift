@@ -5,8 +5,6 @@ import os
 /// UI side of the effects. Implemented by the app coordinator, which owns the window controllers.
 @MainActor
 protocol SessionPresenting: AnyObject {
-    func openNoteWindow(mode: NoteWindowMode)
-    func closeNoteWindow()
     func showBreakOverlay(mode: BreakOverlayMode)
     func hideBreakOverlay()
     func showResumePanel(note: Note)
@@ -19,7 +17,7 @@ protocol ChimePlaying: AnyObject {
     func stop()
 }
 
-/// Why the work timer is paused: sleep and screen lock (rule 8) or the menu's Pause (T16).
+/// Why the work timer is paused: sleep and screen lock (rule 6) or the menu's Pause (T14).
 /// The timer runs again only when every reason is gone.
 enum PauseReason: Hashable, Sendable {
     case sleep
@@ -35,26 +33,25 @@ final class SessionController {
     private(set) var state: SessionState = .idle
     /// Refreshed every tick; views read it to update countdowns.
     private(set) var now: Date
-    /// The note being written in this cycle. Shared by the note window and the required-note editor;
-    /// it survives "Ask me later" and is saved automatically when work time runs out (T5, T6).
+    /// The note being written on the break screen in this cycle (step 2). Reset when a new cycle starts.
     var draft: String = TodoMarkdown.template
-    /// The note saved in this cycle, if any. Saving again updates the same record.
+    /// The note saved in this cycle, if any.
     private(set) var currentNote: Note?
-    /// False during a break whose note was skipped (T19, T21): the break cards don't mention a note.
+    /// False during a break whose note was skipped (T8): the break cards don't mention a note.
     var hasNoteThisCycle: Bool { currentNote != nil }
-    /// Settings copied at the start of the cycle; changes made mid-cycle apply from the next one (rule 11).
+    /// Settings copied at the start of the cycle; changes made mid-cycle apply from the next one (rule 7).
     private(set) var cycleSettings: Settings
     /// "Skip break…" confirmation shown on top of the break card.
     private(set) var isSkipConfirmationPresented = false
 
     private(set) var workDeadline: Date?
     private(set) var pausedWorkRemaining: TimeInterval?
+    /// Length of the current work block: the work session, or the 5 extra minutes (T4).
+    private(set) var workBlockDuration: TimeInterval
     private(set) var breakDeadline: Date?
+    /// Length of the running break, picked on the "How long?" screen (T9).
+    private(set) var breakDuration: TimeInterval?
     private(set) var pauseReasons: Set<PauseReason> = []
-    /// After "Ask me later": the note window comes back when this much work time is left.
-    private(set) var noteReminderAt: TimeInterval?
-    /// "Snooze for 5 min" was used in this cycle (T22); it can be used once.
-    private(set) var hasPostponedBreak = false
 
     @ObservationIgnored weak var presenter: SessionPresenting?
     @ObservationIgnored private let clock: SessionClock
@@ -78,14 +75,16 @@ final class SessionController {
         self.chime = chime
         self.autoTick = autoTick
         now = clock.now
-        cycleSettings = settings()
+        let initial = settings()
+        cycleSettings = initial
+        workBlockDuration = initial.workDuration
     }
 
     // MARK: - Derived values
 
     var isWorkPaused: Bool { !pauseReasons.isEmpty && state.isWorkPhase }
 
-    /// Paused from the menu (T16): the menu offers Resume and the menu bar shows a pause sign.
+    /// Paused from the menu (T14): the menu offers Resume and the menu bar shows a pause sign.
     var isPausedByUser: Bool { pauseReasons.contains(.user) && state.isWorkPhase }
 
     /// Remaining work time while a work-phase state is active.
@@ -117,23 +116,23 @@ final class SessionController {
         state == .onBreak ? breakDeadline : nil
     }
 
-    /// The break cards offer "Snooze for 5 min" once per cycle (T22).
-    var canPostponeBreak: Bool {
-        (state == .breakNoteRequired || state == .onBreak) && !hasPostponedBreak && !isSkipConfirmationPresented
+    /// The tiles on the "How long?" screen; the usual length from Settings is among them.
+    var breakLengthOptions: [Int] {
+        SessionRules.breakLengthOptions(usual: cycleSettings.breakMinutes)
     }
 
     /// Elapsed share of the work block, 0...1, for the menu header progress bar.
     var workProgress: Double? {
-        guard let workRemaining, cycleSettings.workDuration > 0 else { return nil }
-        return min(1, max(0, 1 - workRemaining / cycleSettings.workDuration))
+        guard let workRemaining, workBlockDuration > 0 else { return nil }
+        return min(1, max(0, 1 - workRemaining / workBlockDuration))
     }
 
     /// Elapsed share of the break, 0...1.
     var breakProgress: Double {
         switch state {
         case .onBreak:
-            guard let breakRemaining, cycleSettings.breakDuration > 0 else { return 0 }
-            return min(1, max(0, 1 - breakRemaining / cycleSettings.breakDuration))
+            guard let breakRemaining, let breakDuration, breakDuration > 0 else { return 0 }
+            return min(1, max(0, 1 - breakRemaining / breakDuration))
         case .breakOver:
             return 1
         default:
@@ -159,23 +158,15 @@ final class SessionController {
     /// Called every second (and right after waking). Fires time-based events.
     func tick() {
         now = clock.now
-        if state == .working, let remaining = workRemaining, remaining <= SessionRules.warningLead {
-            send(.warningReached)
-        }
-        if state == .preBreakSnoozed, let reminder = noteReminderAt,
-           let remaining = workRemaining, remaining <= reminder {
-            send(.noteReminder)
-        }
-        if state.isWorkPhase, state != .working,
-           !isWorkPaused, let remaining = workRemaining, remaining <= 0 {
-            send(.workTimeUp(draft: draft))
+        if state.isWorkPhase, !isWorkPaused, let remaining = workRemaining, remaining <= 0 {
+            send(.workTimeUp)
         }
         if state == .onBreak, let remaining = breakRemaining, remaining <= 0 {
             send(.breakTimeUp)
         }
     }
 
-    // MARK: - Pause (T16, T17)
+    // MARK: - Pause (T14, T15)
 
     func pause() {
         send(.pause)
@@ -185,40 +176,36 @@ final class SessionController {
         send(.resume)
     }
 
-    // MARK: - Note window
+    // MARK: - Break screen (T3–T9)
 
-    /// "Skip note for this session" in the note window (T18) or "Skip note & start break" on the break
-    /// note card (T21).
+    /// "Take a break" on the break screen (T3).
+    func takeBreak() {
+        send(.takeBreak)
+    }
+
+    /// "5 more minutes" on the break screen (T4).
+    func moreTime() {
+        send(.moreTime)
+    }
+
+    /// "Take a break now" in the menu while working (T6).
+    func takeBreakNow() {
+        send(.takeBreakNow)
+    }
+
+    /// "Save notes" (T7).
+    func saveNote() {
+        send(.saveNote(markdown: draft))
+    }
+
+    /// "Skip notes" (T8).
     func skipNote() {
         send(.skipNote)
     }
 
-    /// "Ask me later" (T14).
-    func askLater() {
-        send(.askLater)
-    }
-
-    /// "Write note now" in the menu while snoozed (T15) or after skipping the note (T20).
-    func writeNoteNow() {
-        send(.noteReminder)
-    }
-
-    /// "Take a break now" in the menu after saving (T7) or skipping (T19) the note.
-    func takeBreakNow() {
-        send(.takeBreakNow(draft: draft))
-    }
-
-    /// "Edit note" in the menu after saving (T8).
-    func editNote() {
-        send(.editNote)
-    }
-
-    // MARK: - Snooze the break (T22)
-
-    /// "Snooze for 5 min" on a break card: 5 more minutes of work, then the break starts again.
-    func postponeBreak() {
-        guard canPostponeBreak else { return }
-        send(.postponeBreak(noteSkipped: !hasNoteThisCycle))
+    /// A length on the "How long?" screen (T9).
+    func pickBreakLength(minutes: Int) {
+        send(.pickBreakLength(minutes: minutes))
     }
 
     // MARK: - Skip break (T12)
@@ -241,7 +228,7 @@ final class SessionController {
         send(.skipBreakConfirmed)
     }
 
-    // MARK: - Sleep and lock (rule 8)
+    // MARK: - Sleep and lock (rule 6)
 
     /// The work timer freezes; the break timer keeps running.
     func systemPaused(_ reason: PauseReason) {
@@ -286,23 +273,22 @@ final class SessionController {
             pauseReasons.remove(.user)
             cycleSettings = settingsProvider()
             breakDeadline = nil
-            if pauseReasons.isEmpty {
-                workDeadline = now.addingTimeInterval(cycleSettings.workDuration)
-                pausedWorkRemaining = nil
-            } else {
-                workDeadline = nil
-                pausedWorkRemaining = cycleSettings.workDuration
-            }
+            breakDuration = nil
+            startWorkBlock(cycleSettings.workDuration)
             draft = TodoMarkdown.template
             currentNote = nil
-            noteReminderAt = nil
-            hasPostponedBreak = false
             isSkipConfirmationPresented = false
             startTicking()
 
-        case .startBreakTimer:
+        case .startExtraTime:
             now = clock.now
-            breakDeadline = now.addingTimeInterval(cycleSettings.breakDuration)
+            startWorkBlock(SessionRules.extraTime)
+
+        case let .startBreakTimer(minutes):
+            now = clock.now
+            let duration = TimeInterval(minutes * 60)
+            breakDuration = duration
+            breakDeadline = now.addingTimeInterval(duration)
             workDeadline = nil
             pausedWorkRemaining = nil
             // A pause from the menu belongs to the work block it was made in.
@@ -312,11 +298,10 @@ final class SessionController {
             workDeadline = nil
             pausedWorkRemaining = nil
             breakDeadline = nil
+            breakDuration = nil
             pauseReasons.remove(.user)
             draft = TodoMarkdown.template
             currentNote = nil
-            noteReminderAt = nil
-            hasPostponedBreak = false
             stopTicking()
 
         case .pauseWorkTimer:
@@ -324,22 +309,6 @@ final class SessionController {
 
         case .resumeWorkTimer:
             removePause(.user)
-
-        case let .openNoteWindow(mode):
-            noteReminderAt = nil
-            if mode == .edit {
-                let saved = currentNote?.markdown ?? ""
-                draft = saved.isEmpty ? TodoMarkdown.template : saved
-            }
-            presenter?.openNoteWindow(mode: mode)
-
-        case .scheduleNoteReminder:
-            // The first reminder still ahead (with a little gap); none left means the next prompt is at time up.
-            let remaining = workRemaining ?? 0
-            noteReminderAt = SessionRules.noteReminderLeads.first { $0 < remaining - SessionRules.noteReminderMinimumGap }
-
-        case .closeNoteWindow:
-            presenter?.closeNoteWindow()
 
         case let .showBreakOverlay(mode):
             if mode != .running { isSkipConfirmationPresented = false }
@@ -352,14 +321,12 @@ final class SessionController {
         case let .persistNote(markdown):
             let date = clock.now
             let normalized = TodoMarkdown.normalizedForSave(markdown)
-            // Saving the same text again (e.g. at time up after "Save") keeps the original save time.
             if let currentNote, currentNote.markdown == normalized { break }
             var note = currentNote ?? Note(id: UUID(), markdown: normalized, createdAt: date, updatedAt: date)
             note.markdown = normalized
             note.updatedAt = date
             noteStore.upsert(note)
             currentNote = note
-            // The draft now matches what was saved, so a later save of it (time up, T7) changes nothing.
             draft = note.markdown.isEmpty ? TodoMarkdown.template : note.markdown
 
         case .playChime:
@@ -369,27 +336,25 @@ final class SessionController {
             chime.stop()
 
         case .showResumePanel:
-            // Only this cycle's note; after a skipped note (T19, T21) there is nothing to show.
+            // Only this cycle's note; after a skipped note (T8) there is nothing to show.
             if let currentNote {
                 presenter?.showResumePanel(note: currentNote)
             }
 
         case .closeResumePanel:
             presenter?.closeResumePanel()
+        }
+    }
 
-        case .postponeBreak:
-            now = clock.now
-            hasPostponedBreak = true
-            breakDeadline = nil
-            // No "Ask me later" reminders during the 5 min: with no note yet, the break screen asks at time up.
-            noteReminderAt = nil
-            if pauseReasons.isEmpty {
-                workDeadline = now.addingTimeInterval(SessionRules.breakPostpone)
-                pausedWorkRemaining = nil
-            } else {
-                workDeadline = nil
-                pausedWorkRemaining = SessionRules.breakPostpone
-            }
+    /// Starts a work block of `duration`. Under sleep or lock it starts frozen at its full length.
+    private func startWorkBlock(_ duration: TimeInterval) {
+        workBlockDuration = duration
+        if pauseReasons.isEmpty {
+            workDeadline = now.addingTimeInterval(duration)
+            pausedWorkRemaining = nil
+        } else {
+            workDeadline = nil
+            pausedWorkRemaining = duration
         }
     }
 

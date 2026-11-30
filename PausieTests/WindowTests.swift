@@ -104,6 +104,19 @@ struct WindowTests {
 
     // MARK: - Keyboard in the note editor
 
+    /// The break layer on the note step (T2, T3), with `draft` in the editor.
+    private func noteStep(draft: String) -> (SessionHarness, BreakOverlayController) {
+        let h = SessionHarness()
+        h.controller.send(.start)
+        h.advance(minutes: 50)
+        h.controller.takeBreak()
+        h.controller.draft = draft
+        let settings = SettingsStore(defaults: UserDefaults(suiteName: "PausieWindowTests-\(UUID().uuidString)")!)
+        let overlay = BreakOverlayController(session: h.controller, settings: settings)
+        overlay.show()
+        return (h, overlay)
+    }
+
     /// Yields to the app's run loop so main-actor work (like the editor's deferred focus) runs. A nested
     /// `RunLoop.main.run` from inside a main-queue block can't drain the main queue.
     private func settle(_ seconds: Double) async throws {
@@ -145,17 +158,12 @@ struct WindowTests {
 
     @Test("Up and down move the caret between todos, and typing goes to that todo")
     func caretMovesBetweenRows() async throws {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.draft = "- [ ] one\n- [ ] two\n- [ ] three"
-        let controller = NoteWindowController(session: h.controller)
-        controller.show(mode: .pending)
+        let (h, controller) = noteStep(draft: "- [ ] one\n- [ ] two\n- [ ] three")
         try await settle(0.5)
-        let window = try #require(controller.window)
+        let window = try #require(controller.cardWindow)
         #expect(editedRowText(in: window) == "three")
 
-        // The countdown re-renders the window every second; the caret must survive that.
+        // Ticks re-render the session's views every second; the caret must survive that.
         // Up lands at the end of the row above, down at the start of the row below.
         for (key, row, caret) in [(NSUpArrowFunctionKey, "two", 3), (NSUpArrowFunctionKey, "one", 3), (NSDownArrowFunctionKey, "two", 0)] {
             try await send(key, to: window)
@@ -171,21 +179,16 @@ struct WindowTests {
 
         try await send(0, chars: "X", to: window)
         #expect(h.controller.draft == "- [ ] one\n- [ ] Xtwo\n- [ ] three")
-        controller.close()
+        controller.hide()
     }
 
     @Test("A long todo wraps, keeps the caret in view, and up walks through its lines first")
     func longTodoWraps() async throws {
         let long = String(repeating: "eğer not alırken süre biterse notlar kaybolmasın ", count: 4)
             .trimmingCharacters(in: .whitespaces)
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.draft = "- [ ] short\n- [ ] \(long)\n- [ ] last"
-        let controller = NoteWindowController(session: h.controller)
-        controller.show(mode: .pending)
+        let (_, controller) = noteStep(draft: "- [ ] short\n- [ ] \(long)\n- [ ] last")
         try await settle(0.5)
-        let window = try #require(controller.window)
+        let window = try #require(controller.cardWindow)
         #expect(editedRowText(in: window) == "last")
 
         try await send(NSUpArrowFunctionKey, to: window)
@@ -206,27 +209,19 @@ struct WindowTests {
         }
         #expect(editedRowText(in: window) == "short")
         #expect(presses > 1, "Up should move through the wrapped lines before leaving the todo")
-        controller.close()
+        controller.hide()
     }
 
-    @Test("The note window lays out with long lines and many rows")
-    func noteWindowWithLongNote() throws {
-        let h = SessionHarness()
-        h.controller.send(.start)
-        h.advance(minutes: 45)
-        h.controller.draft = Self.longNote
-        let window = NoteWindowController(session: h.controller)
-        window.show(mode: .pending)
+    @Test("The note step lays out with long lines and many rows")
+    func noteStepWithLongNote() throws {
+        let (h, overlay) = noteStep(draft: Self.longNote)
         spinRunLoop(0.5)
-        #expect(window.isVisible)
-        let before = try #require(window.frame)
+        #expect(overlay.isVisible)
 
-        // More rows than the editor's minimum height holds: the window grows downward, top fixed.
         h.controller.draft = (1...12).map { TodoMarkdown.uncheckedPrefix + "item \($0)" }.joined(separator: "\n")
         spinRunLoop(0.5)
-        let after = try #require(window.frame)
-        #expect(after.height > before.height)
-        #expect(abs(after.maxY - before.maxY) < 1)
-        window.close()
+        #expect(overlay.isVisible)
+        #expect(overlay.cardWindow?.isKeyWindow == true)
+        overlay.hide()
     }
 }

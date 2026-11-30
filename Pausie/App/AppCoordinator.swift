@@ -11,7 +11,6 @@ final class AppCoordinator {
     let systemEvents = SystemEvents()
 
     private var statusItem: StatusItemController?
-    private let noteWindow: NoteWindowController
     private let breakOverlay: BreakOverlayController
     private let resumePanel = ResumePanelController()
     private let settingsWindow: SettingsWindowController
@@ -29,7 +28,6 @@ final class AppCoordinator {
         self.noteStore = noteStore
         self.chime = chime
         self.session = session
-        noteWindow = NoteWindowController(session: session)
         breakOverlay = BreakOverlayController(session: session, settings: settingsStore)
         settingsWindow = SettingsWindowController(store: settingsStore, player: chime)
     }
@@ -56,14 +54,6 @@ final class AppCoordinator {
 }
 
 extension AppCoordinator: SessionPresenting {
-    func openNoteWindow(mode: NoteWindowMode) {
-        noteWindow.show(mode: mode)
-    }
-
-    func closeNoteWindow() {
-        noteWindow.close()
-    }
-
     func showBreakOverlay(mode: BreakOverlayMode) {
         // The overlay view picks its card from the session state; the mode only says it must be up.
         breakOverlay.show()

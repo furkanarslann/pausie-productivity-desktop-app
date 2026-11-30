@@ -32,10 +32,14 @@ struct BreakOverlayView: View {
     @ViewBuilder
     private var card: some View {
         switch session.state {
-        case .breakNoteRequired:
-            BreakCardView(session: session, mode: .noteRequired)
+        case .breakChoice:
+            BreakChoiceView(session: session)
+        case .breakNote:
+            BreakNoteView(session: session)
+        case .breakLength:
+            BreakLengthView(session: session)
         case .onBreak:
-            BreakCardView(session: session, mode: .running)
+            BreakCardView(session: session)
         case .breakOver:
             BreakOverView(session: session, settings: settings, onChangeSound: onOpenSettings)
         default:

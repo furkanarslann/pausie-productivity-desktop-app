@@ -13,11 +13,12 @@ struct MenuPresentationTests {
     func titles() {
         #expect(MenuPresentation(Snapshot(state: .idle)).title == nil)
         #expect(MenuPresentation(Snapshot(state: .working, workRemaining: 42 * 60 + 18)).title == "42:18")
-        #expect(MenuPresentation(Snapshot(state: .preBreakPending, workRemaining: 4 * 60 + 52)).title == "04:52")
-        #expect(MenuPresentation(Snapshot(state: .preBreakSnoozed, workRemaining: 191.2)).title == "03:12")
-        #expect(MenuPresentation(Snapshot(state: .breakNoteRequired)).title == L10n.t(.menubarTitleBreak))
+        #expect(MenuPresentation(Snapshot(state: .extraTime, workRemaining: 191.2)).title == "03:12")
+        for state in [SessionState.breakChoice, .breakNote, .breakLength] {
+            #expect(MenuPresentation(Snapshot(state: state)).title == "Break")
+        }
         #expect(MenuPresentation(Snapshot(state: .onBreak, breakRemaining: 8 * 60 + 42)).title == "08:42")
-        #expect(MenuPresentation(Snapshot(state: .breakOver)).title == "00:00")
+        #expect(MenuPresentation(Snapshot(state: .breakOver)).title == "Ready!")
     }
 
     @Test("Countdown rounds up so a fresh cycle shows its full length")
@@ -30,43 +31,32 @@ struct MenuPresentationTests {
         #expect(TimeFormat.shortCountdown(292) == "4:52")
     }
 
-    @Test("Rows per state match screen 01")
+    @Test("Rows per state match Figma v2 · 06")
     func rows() {
         #expect(MenuPresentation.makeRows(for: .idle) == [
             .separator, .start, .separator, .recentNotes, .settings, .separator, .quit,
         ])
         #expect(MenuPresentation.makeRows(for: .working) == [
-            .separator, .pause, .separator, .recentNotes, .settings, .separator, .stop, .separator, .quit,
+            .separator, .pause, .takeBreakNow, .separator, .recentNotes, .settings, .separator, .stop, .separator, .quit,
         ])
-        #expect(MenuPresentation.makeRows(for: .preBreakSnoozed) == [
-            .separator, .pause, .writeNote, .separator, .recentNotes, .settings, .separator, .stop, .separator, .quit,
-        ])
-        #expect(MenuPresentation.makeRows(for: .preBreakPending) == MenuPresentation.makeRows(for: .working))
-        #expect(MenuPresentation.makeRows(for: .preBreakNoted) == [
-            .separator, .pause, .takeBreakNow, .editNote, .separator, .recentNotes, .settings, .separator, .stop, .separator, .quit,
-        ])
-        #expect(MenuPresentation.makeRows(for: .preBreakSkipped) == [
-            .separator, .pause, .takeBreakNow, .writeNote, .separator, .recentNotes, .settings, .separator, .stop, .separator, .quit,
-        ])
+        #expect(MenuPresentation.makeRows(for: .extraTime) == MenuPresentation.makeRows(for: .working))
         #expect(MenuPresentation.makeRows(for: .onBreak) == [
             .separator, .skipBreak, .separator, .recentNotes, .settings, .separator, .quit,
         ])
-        for state in [SessionState.breakNoteRequired, .breakOver] {
-            let rows = MenuPresentation.makeRows(for: state)
-            #expect(!rows.contains(.stop))
-            #expect(!rows.contains(.skipBreak))
-            #expect(rows.contains(.quit))
+        for state in [SessionState.breakChoice, .breakNote, .breakLength, .breakOver] {
+            #expect(MenuPresentation.makeRows(for: state) == [.separator, .recentNotes, .settings, .separator, .quit])
         }
     }
 
     @Test("Paused: Resume takes Pause's place; breaks and idle never offer either")
     func pauseRows() {
-        for state in [SessionState.working, .preBreakPending, .preBreakSnoozed, .preBreakNoted, .preBreakSkipped] {
+        for state in [SessionState.working, .extraTime] {
             let rows = MenuPresentation.makeRows(for: state, isPaused: true)
             #expect(rows[1] == .resume)
+            #expect(rows.contains(.takeBreakNow))
             #expect(!rows.contains(.pause))
         }
-        for state in [SessionState.idle, .breakNoteRequired, .onBreak, .breakOver] {
+        for state in [SessionState.idle, .breakChoice, .breakNote, .breakLength, .onBreak, .breakOver] {
             let presentation = MenuPresentation(Snapshot(state: state, isPaused: true))
             #expect(!presentation.isPaused)
             #expect(!presentation.rows.contains(.pause))
@@ -87,13 +77,14 @@ struct MenuPresentationTests {
         #expect(MenuPresentation(Snapshot(state: .working, workRemaining: 60)).accessibilityValue == "01:00")
     }
 
-    @Test("Skipped note header")
-    func skippedHeader() {
-        let skipped = MenuPresentation(Snapshot(state: .preBreakSkipped, workRemaining: 192, workProgress: 0.9))
-        #expect(skipped.header.title == "No note this time")
-        #expect(skipped.header.subtitle == "Break in 03:12")
-        #expect(skipped.header.progress == 0.9)
-        #expect(skipped.title == "03:12")
+    @Test("5 more minutes header: its own title, with the time left and the break time")
+    func extraTimeHeader() {
+        let extra = MenuPresentation(Snapshot(state: .extraTime, workRemaining: 252, workEndsAt: now, workProgress: 0.16))
+        #expect(extra.header.pose == .focused)
+        #expect(extra.header.title == "5 more minutes")
+        #expect(extra.header.subtitle == "04:12 left · break at \(TimeFormat.clockTime(now))")
+        #expect(extra.header.progress == 0.16)
+        #expect(extra.title == "04:12")
     }
 
     @Test("The note panel says Welcome back only after a break; from Recent notes it says so")
@@ -108,7 +99,7 @@ struct MenuPresentationTests {
 
     @Test("Stop is never offered during a break")
     func noStopDuringBreak() {
-        for state in [SessionState.breakNoteRequired, .onBreak, .breakOver] {
+        for state in [SessionState.breakChoice, .breakNote, .breakLength, .onBreak, .breakOver] {
             #expect(!MenuPresentation.makeRows(for: state).contains(.stop))
         }
     }
@@ -121,16 +112,20 @@ struct MenuPresentationTests {
         #expect(working.subtitle == "42:18 left · break at \(TimeFormat.clockTime(now))")
         #expect(working.progress == 0.15)
 
-        let snoozed = MenuPresentation(Snapshot(state: .preBreakSnoozed, workRemaining: 192, workEndsAt: now, workProgress: 0.9)).header
-        #expect(snoozed.title == "Focus session")
-        #expect(snoozed.subtitle == "03:12 left · break at \(TimeFormat.clockTime(now))")
-        #expect(snoozed.progress == 0.9)
+        let choice = MenuPresentation(Snapshot(state: .breakChoice)).header
+        #expect(choice.pose == .breakTime)
+        #expect(choice.title == "Time for a break")
+        #expect(choice.subtitle == "Take a break or work 5 more minutes")
+        #expect(choice.progress == nil)
 
-        let noted = MenuPresentation(Snapshot(state: .preBreakNoted, workRemaining: 192, workProgress: 0.9)).header
-        #expect(noted.pose == .takingNotes)
-        #expect(noted.title == "Note saved")
-        #expect(noted.subtitle == "Break in 03:12")
-        #expect(MenuPresentation(Snapshot(state: .preBreakNoted, workRemaining: 192)).title == "03:12")
+        let note = MenuPresentation(Snapshot(state: .breakNote)).header
+        #expect(note.pose == .takingNotes)
+        #expect(note.title == "Before your break")
+        #expect(note.subtitle == "Jot down where you left off")
+
+        let length = MenuPresentation(Snapshot(state: .breakLength)).header
+        #expect(length.pose == .thinking)
+        #expect(length.subtitle == "Pick a length to start your break")
 
         let onBreak = MenuPresentation(Snapshot(state: .onBreak, breakRemaining: 522, breakEndsAt: now)).header
         #expect(onBreak.pose == .breakTime)
@@ -159,9 +154,9 @@ struct ControlLogicTests {
         let work = Settings.workMinutesRange
         #expect(DurationStepper.increment(50, step: 5, range: work) == 55)
         #expect(DurationStepper.decrement(50, step: 5, range: work) == 45)
-        #expect(DurationStepper.decrement(10, step: 5, range: work) == 6)
-        #expect(DurationStepper.decrement(6, step: 5, range: work) == 6)
-        #expect(DurationStepper.increment(6, step: 5, range: work) == 10)
+        #expect(DurationStepper.decrement(10, step: 5, range: work) == 5)
+        #expect(DurationStepper.decrement(5, step: 5, range: work) == 5)
+        #expect(DurationStepper.increment(5, step: 5, range: work) == 10)
         #expect(DurationStepper.increment(180, step: 5, range: work) == 180)
         #expect(DurationStepper.decrement(1, step: 1, range: Settings.breakMinutesRange) == 1)
     }

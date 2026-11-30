@@ -1,30 +1,29 @@
 import Foundation
 
-/// The states of the spec's state machine, plus `preBreakSnoozed` (T14) and `preBreakSkipped` (T18).
+/// The states of the break flow (D21). Work time runs out, the break screen asks "Take a break" or
+/// "5 more minutes", then the note, then the break length; the break timer starts with the length picked.
 enum SessionState: Equatable, Sendable {
     /// App open, no timer running.
     case idle
     /// New cycle, work timer running.
     case working
-    /// 5 min or less left, no note yet, note window open.
-    case preBreakPending
-    /// "Ask me later": note window closed, it reopens at 3 and 1 min left.
-    case preBreakSnoozed
-    /// Note saved in the last 5 min; work goes on until the break starts on time.
-    case preBreakNoted
-    /// "Skip note for this session": no note this cycle; work goes on until the break starts on time.
-    case preBreakSkipped
-    /// Work time ended without a note; break timer not started.
-    case breakNoteRequired
+    /// "5 more minutes" was picked on the break screen: a short work block, once per cycle.
+    case extraTime
+    /// Work time is up: the break screen asks "Take a break" or "5 more minutes". Break timer not started.
+    case breakChoice
+    /// The break screen asks for a note ("Skip notes" or "Save notes"). Break timer not started.
+    case breakNote
+    /// The break screen asks how long the break should be; picking a length starts the break timer.
+    case breakLength
     /// Break timer running.
     case onBreak
-    /// Break ended, chime for at most 60 s.
+    /// Break ended, the break-over sound for at most 60 s.
     case breakOver
 
     /// States in which the work timer counts down.
     var isWorkPhase: Bool {
         switch self {
-        case .working, .preBreakPending, .preBreakSnoozed, .preBreakNoted, .preBreakSkipped: true
+        case .working, .extraTime: true
         default: false
         }
     }
@@ -32,21 +31,14 @@ enum SessionState: Equatable, Sendable {
     /// States in which the break layer is on screen.
     var isBreakPhase: Bool {
         switch self {
-        case .breakNoteRequired, .onBreak, .breakOver: true
+        case .breakChoice, .breakNote, .breakLength, .onBreak, .breakOver: true
         default: false
         }
     }
 }
 
-/// Fixed rules from the spec.
+/// Fixed rules.
 enum SessionRules {
-    /// The note window opens this many minutes before the work time ends (`warningLead`).
-    static let warningLeadMinutes = 5
-    static var warningLead: TimeInterval { TimeInterval(warningLeadMinutes * 60) }
-    /// "Ask me later" brings the note window back when this much work time is left (then at time up).
-    static let noteReminderLeads: [TimeInterval] = [3 * 60, 1 * 60]
-    /// A reminder closer than this to the moment "Ask me later" was pressed is skipped.
-    static let noteReminderMinimumGap: TimeInterval = 10
     /// The break-over chime stops after this long (rule 3).
     static let chimeMaxDuration: TimeInterval = 60
     /// The chime repeats at this interval while it plays.
@@ -60,7 +52,15 @@ enum SessionRules {
     static let soundPreviewDuration: TimeInterval = 15
     /// Music fades out over this long when its preview ends.
     static let soundPreviewFadeOut: TimeInterval = 1
-    /// "Snooze for 5 min" on a break card (T22) gives this much more work time, once per cycle.
-    static let breakPostponeMinutes = 5
-    static var breakPostpone: TimeInterval { TimeInterval(breakPostponeMinutes * 60) }
+    /// "5 more minutes" on the break screen (T4) gives this much more work time, once per cycle.
+    static let extraTimeMinutes = 5
+    static var extraTime: TimeInterval { TimeInterval(extraTimeMinutes * 60) }
+    /// The break lengths offered on the "How long?" screen, in minutes. The usual length from Settings
+    /// joins them when it isn't one of them (`breakLengthOptions(usual:)`).
+    static let breakLengthChoices = [5, 10, 15, 20, 30]
+
+    /// The tiles on the "How long?" screen: the fixed choices plus the usual length, in order.
+    static func breakLengthOptions(usual: Int) -> [Int] {
+        Array(Set(breakLengthChoices + [usual])).sorted()
+    }
 }
