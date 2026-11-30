@@ -20,7 +20,7 @@ struct SessionMachineTests {
     @Test("T2 working --workTimeUp--> breakChoice: the break screen asks first, no break timer")
     func t2() {
         let transition = reduce(.working, .workTimeUp)
-        #expect(transition == SessionTransition(state: .breakChoice, effects: [.closeResumePanel, .showBreakOverlay(.choice)]))
+        #expect(transition == SessionTransition(state: .breakChoice, effects: [.hideReminder, .closeResumePanel, .showBreakOverlay(.choice)]))
     }
 
     @Test("T3 breakChoice --takeBreak--> breakNote")
@@ -35,14 +35,14 @@ struct SessionMachineTests {
 
     @Test("T5 extraTime --workTimeUp--> breakNote: no second choice")
     func t5() {
-        #expect(reduce(.extraTime, .workTimeUp) == SessionTransition(state: .breakNote, effects: [.showBreakOverlay(.note)]))
+        #expect(reduce(.extraTime, .workTimeUp) == SessionTransition(state: .breakNote, effects: [.hideReminder, .showBreakOverlay(.note)]))
     }
 
     @Test("T6 working, extraTime --takeBreakNow--> breakNote", arguments: [SessionState.working, .extraTime])
     func t6(from state: SessionState) {
         #expect(reduce(state, .takeBreakNow) == SessionTransition(
             state: .breakNote,
-            effects: [.closeResumePanel, .showBreakOverlay(.note)]
+            effects: [.hideReminder, .closeResumePanel, .showBreakOverlay(.note)]
         ))
     }
 
@@ -95,7 +95,7 @@ struct SessionMachineTests {
 
     @Test("T13 stop from work states --> idle", arguments: [SessionState.working, .extraTime])
     func t13(from state: SessionState) {
-        #expect(reduce(state, .stop) == SessionTransition(state: .idle, effects: [.stopTimers]))
+        #expect(reduce(state, .stop) == SessionTransition(state: .idle, effects: [.stopTimers, .hideReminder]))
     }
 
     @Test("T14 pause and T15 resume keep the work state", arguments: [SessionState.working, .extraTime])
@@ -104,12 +104,18 @@ struct SessionMachineTests {
         #expect(reduce(state, .resume) == SessionTransition(state: state, effects: [.resumeWorkTimer]))
     }
 
-    @Test("Pause, resume and stop are ignored outside work", arguments: [
+    @Test("T16 1 min left: the reminder shows and the work state stays", arguments: [SessionState.working, .extraTime])
+    func t16(in state: SessionState) {
+        #expect(reduce(state, .reminderDue) == SessionTransition(state: state, effects: [.showReminder]))
+    }
+
+    @Test("Pause, resume, stop and the reminder are ignored outside work", arguments: [
         SessionState.idle, .breakChoice, .breakNote, .breakLength, .onBreak, .breakOver,
     ])
     func workOnlyEvents(in state: SessionState) {
         #expect(reduce(state, .pause) == nil)
         #expect(reduce(state, .resume) == nil)
+        #expect(reduce(state, .reminderDue) == nil)
         if state != .idle { #expect(reduce(state, .stop) == nil) }
     }
 
@@ -117,7 +123,7 @@ struct SessionMachineTests {
     func breakTimerOnlyAfterLength() {
         let events: [SessionEvent] = [
             .start, .workTimeUp, .takeBreak, .moreTime, .takeBreakNow, .saveNote(markdown: "- [ ] a"), .skipNote,
-            .pickBreakLength(minutes: 10), .breakTimeUp, .letsGo, .skipBreakConfirmed, .stop, .pause, .resume,
+            .pickBreakLength(minutes: 10), .breakTimeUp, .letsGo, .skipBreakConfirmed, .stop, .pause, .resume, .reminderDue,
         ]
         for state in Self.allStates {
             for event in events {
@@ -125,6 +131,17 @@ struct SessionMachineTests {
                 let startsTimer = transition.effects.contains { if case .startBreakTimer = $0 { true } else { false } }
                 #expect(startsTimer == (state == .breakLength), "\(state) --\(event)--> started the break timer")
             }
+        }
+    }
+
+    @Test("Leaving work closes the reminder bubble")
+    func leavingWorkHidesReminder() {
+        let leaving: [(SessionState, SessionEvent)] = [
+            (.working, .workTimeUp), (.extraTime, .workTimeUp), (.working, .takeBreakNow), (.extraTime, .takeBreakNow),
+            (.working, .stop), (.extraTime, .stop),
+        ]
+        for (state, event) in leaving {
+            #expect(reduce(state, event)?.effects.contains(.hideReminder) == true, "\(state) --\(event)-->")
         }
     }
 

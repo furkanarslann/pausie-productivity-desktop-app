@@ -24,6 +24,8 @@ final class RecordingPresenter: SessionPresenting {
         case hideBreakOverlay
         case showResumePanel(Note)
         case closeResumePanel
+        case showReminder
+        case hideReminder
     }
 
     private(set) var calls: [Call] = []
@@ -32,6 +34,8 @@ final class RecordingPresenter: SessionPresenting {
     func hideBreakOverlay() { calls.append(.hideBreakOverlay) }
     func showResumePanel(note: Note) { calls.append(.showResumePanel(note)) }
     func closeResumePanel() { calls.append(.closeResumePanel) }
+    func showReminder() { calls.append(.showReminder) }
+    func hideReminder() { calls.append(.hideReminder) }
 
     func reset() { calls.removeAll() }
 }

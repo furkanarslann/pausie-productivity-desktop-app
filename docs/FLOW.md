@@ -21,7 +21,8 @@ Source of truth in code:
 **Work → time up → break screen: "Take a break" (or "5 more minutes" once) → note ("Skip notes" /
 "Save notes") → "How long?" → break → "Let's go!" → see and copy the note → new cycle.**
 
-Nothing asks for anything during work. The break timer starts only when a length is picked.
+Nothing asks for anything during work; at 1:00 left a small "1 min left!" bubble shows under the menu
+bar icon for a few seconds. The break timer starts only when a length is picked.
 
 ## States
 
@@ -42,24 +43,26 @@ the state stays as it is until "Resume" (T14, T15).
 ## Transitions
 
 Renumbered T1–T15 in D21; T1 and T10–T13 keep their old meaning. Decisions before D21 use the old numbers.
+T16 came with D22.
 
 | # | From | Event (trigger) | To | Effects |
 | --- | --- | --- | --- | --- |
 | T1 | idle | start ("Start focus session", ⌘S) | working | new cycle: settings snapshot, empty draft, work deadline |
-| T2 | working | work time up | breakChoice | close resume panel, show the break screen (step 1) |
+| T2 | working | work time up | breakChoice | close the reminder and the resume panel, show the break screen (step 1) |
 | T3 | breakChoice | "Take a break" | breakNote | show step 2 |
 | T4 | breakChoice | "5 more minutes" | extraTime | hide the break layer; 5 min of work |
-| T5 | extraTime | work time up | breakNote | show the break screen at step 2 (no second choice) |
-| T6 | working, extraTime | "Take a break now" (menu) | breakNote | close resume panel, show the break screen at step 2 |
+| T5 | extraTime | work time up | breakNote | close the reminder, show the break screen at step 2 (no second choice) |
+| T6 | working, extraTime | "Take a break now" (menu) | breakNote | close the reminder and the resume panel, show the break screen at step 2 |
 | T7 | breakNote | "Save notes" (⌘Return) | breakLength | save the note, show step 3 |
 | T8 | breakNote | "Skip notes" | breakLength | show step 3; nothing is saved |
 | T9 | breakLength | a length (Return = the usual one) | onBreak | show the break card, start the break timer with that length |
 | T10 | onBreak | break time up | breakOver | break-over card, chime |
 | T11 | breakOver | "Let's go!" | working | stop chime, hide break layer, show resume panel, new cycle |
 | T12 | onBreak | "Skip break…" (menu) → confirm "Skip break" | working | hide break layer, show resume panel, new cycle |
-| T13 | working, extraTime | "Stop session" (menu) | idle | stop timers (a pause ends too) |
+| T13 | working, extraTime | "Stop session" (menu) | idle | stop timers (a pause ends too), close the reminder |
 | T14 | working, extraTime | "Pause" (menu) | same state | freeze the work timer |
 | T15 | working, extraTime, paused | "Resume" (menu) | same state | new work end time from the time left |
+| T16 | working, extraTime | 1:00 of work left, once per work block, not while paused | same state | show the "1 min left!" bubble under the menu bar icon |
 
 Any other (state, event) pair is ignored and logged.
 
@@ -85,9 +88,12 @@ Any other (state, event) pair is ignored and logged.
    on the main display. Esc does nothing on it.
 9. **Pausie lives only in the menu bar** (no Dock icon). After quitting, it starts in `idle`; notes are kept.
 10. **Pause** (menu) is offered only while working (and during the 5 extra minutes). It freezes the work
-    timer and time up until "Resume"; sleep and lock don't end it, and the timer runs again only when
-    nothing else (sleep, lock) holds it. A pause ends with its work block: taking a break or "Stop
-    session" clears it, so the next cycle starts running. A running break can't be paused.
+    timer, the reminder and time up until "Resume"; sleep and lock don't end it, and the timer runs again
+    only when nothing else (sleep, lock) holds it. A pause ends with its work block: taking a break or
+    "Stop session" clears it, so the next cycle starts running. A running break can't be paused.
+11. **"1 min left!"** shows once per work block (the focus session, and the 5 extra minutes) when 1:00 is
+    left. It stays 6 s, longer while the pointer is over it; a click closes it, and so does leaving
+    work. It plays no sound and never takes the keyboard. VoiceOver announces it.
 
 ## Notes
 
@@ -130,6 +136,14 @@ work states the first row is **Pause** (⌘P), or **Resume** while paused, in th
 | breakLength | Thinking · "Before your break", "Pick a length to start your break" | Recent notes, Settings… · Quit Pausie |
 | onBreak | Break time · "On a break", "mm:ss left · ends at HH:mm" | Skip break… · Recent notes, Settings… · Quit Pausie |
 | breakOver | Back to work · "Break's over" | Recent notes, Settings… · Quit Pausie |
+
+### "1 min left!" bubble
+
+A small panel under the menu bar icon (Figma v2.1 · Compact): the Break time pose and "1 min left!" on
+`surface/window` with a 1pt `border/subtle` edge and the system window shadow. Its arrow points at the
+icon, 3 pt below the menu bar; near a screen edge the bubble moves inward and the arrow stays on the icon.
+With the menu bar hidden by a full-screen app it shows at the top right of the screen without an arrow.
+It fades in while sliding down 4 pt, and fades out (0.2 s each).
 
 ### Break layer
 

@@ -192,6 +192,20 @@ enum Metrics {
         static let hoverBorderWidth: CGFloat = 2
     }
 
+    /// Figma `Reminder bubble` · Compact (v2.1): "1 min left!" under the menu bar icon.
+    enum Reminder {
+        static let arrowSize = CGSize(width: 12, height: 6)
+        static let padding = EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 12)
+        static let spacing: CGFloat = 6
+        static let poseSize = CGSize(width: 23, height: 22)
+        /// Between the bottom of the menu bar and the arrow tip.
+        static let menuBarGap: CGFloat = 3
+        /// The bubble keeps at least this far from the screen's side edges.
+        static let screenInset: CGFloat = 8
+        /// It slides down this far while it fades in.
+        static let slideDistance: CGFloat = 4
+    }
+
     /// Screens 05, 07.
     enum BreakCard {
         static let padding = EdgeInsets(top: 24, leading: 28, bottom: 28, trailing: 28)
@@ -275,6 +289,8 @@ enum Motion {
     /// A choice card or length tile reacting to the pointer (Figma: smart animate, gentle, 300 ms).
     static let hover: Double = 0.3
     static let hoverBounce: Double = 0.25
+    /// The reminder bubble fading (and sliding) in or out.
+    static let reminderFade: Double = 0.2
 }
 
 /// Window levels. The break layer sits below the menu bar so it stays reachable (rule 8);

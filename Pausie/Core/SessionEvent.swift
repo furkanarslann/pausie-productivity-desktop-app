@@ -30,4 +30,6 @@ enum SessionEvent: Equatable, Sendable {
     case pause
     /// T15: "Resume" in the menu starts it again.
     case resume
+    /// T16: 1 min of work is left (once per work block): the reminder bubble shows under the menu bar icon.
+    case reminderDue
 }

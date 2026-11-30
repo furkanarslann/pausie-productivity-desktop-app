@@ -111,6 +111,11 @@ struct SnapshotTests {
         try render("04-break-length-unusual-usual", BreakLengthView(session: unusual.controller))
     }
 
+    @Test func reminder() throws {
+        try render("00-reminder", ReminderBubbleView(arrowX: 60))
+        try render("00-reminder-no-arrow", ReminderBubbleView(arrowX: nil))
+    }
+
     @Test func breakCards() throws {
         try render("05-break-running", BreakCardView(session: harness(at: .onBreak).controller))
         let h = harness(at: .onBreak)

@@ -12,14 +12,85 @@ struct SessionControllerTests {
     func breakScreenAtTimeUp() {
         let h = SessionHarness()
         h.controller.send(.start)
-        h.advance(minutes: 49)
+        h.advance(minutes: 48)
         #expect(h.controller.state == .working)
         #expect(h.presenter.calls.isEmpty)
 
-        h.advance(minutes: 1)
+        h.advance(minutes: 2)
         #expect(h.controller.state == .breakChoice)
-        #expect(h.presenter.calls == [.closeResumePanel, .showBreakOverlay(.choice)])
+        #expect(h.presenter.calls == [.hideReminder, .closeResumePanel, .showBreakOverlay(.choice)])
         #expect(h.controller.breakDeadline == nil)
+    }
+
+    // MARK: - "1 min left!" (T16)
+
+    @Test("T16: the reminder shows once when 1 min of work is left")
+    func reminderAtOneMinute() {
+        let h = SessionHarness()
+        h.controller.send(.start)
+        h.advance(minutes: 48)
+        h.advance(seconds: 59)
+        #expect(h.presenter.calls.isEmpty)
+
+        h.advance(seconds: 1)
+        #expect(h.controller.workRemaining == 60)
+        #expect(h.presenter.calls == [.showReminder])
+        for _ in 0..<10 { h.advance(seconds: 5) }
+        #expect(h.presenter.calls == [.showReminder])
+        #expect(h.controller.state == .working)
+    }
+
+    @Test("T16: the 5 extra minutes get their own reminder")
+    func reminderInExtraTime() {
+        let h = SessionHarness()
+        h.controller.send(.start)
+        h.advance(minutes: 49)
+        h.advance(minutes: 1)
+        h.controller.moreTime()
+        h.presenter.reset()
+        h.advance(minutes: 3.5)
+        #expect(h.presenter.calls.isEmpty)
+        h.advance(minutes: 0.5)
+        #expect(h.presenter.calls == [.showReminder])
+        h.advance(minutes: 1)
+        #expect(h.presenter.calls == [.showReminder, .hideReminder, .showBreakOverlay(.note)])
+    }
+
+    @Test("T16: no reminder while paused; it comes at 1:00 after Resume")
+    func noReminderWhilePaused() {
+        let h = SessionHarness()
+        h.controller.send(.start)
+        h.advance(minutes: 48.5)
+        h.controller.pause()
+        h.advance(minutes: 10)
+        #expect(h.presenter.calls.isEmpty)
+        h.controller.resume()
+        h.advance(seconds: 29)
+        #expect(h.presenter.calls.isEmpty)
+        h.advance(seconds: 1)
+        #expect(h.presenter.calls == [.showReminder])
+    }
+
+    @Test("T16: a new cycle gets a new reminder")
+    func reminderEveryCycle() {
+        let h = SessionHarness()
+        h.controller.send(.start)
+        h.advance(minutes: 49)
+        h.takeBreakNow(saving: nil)
+        h.advance(minutes: 10)
+        h.controller.send(.letsGo)
+        h.presenter.reset()
+        h.advance(minutes: 49)
+        #expect(h.presenter.calls == [.showReminder])
+    }
+
+    @Test("Stop closes the reminder")
+    func stopHidesReminder() {
+        let h = SessionHarness()
+        h.controller.send(.start)
+        h.advance(minutes: 49)
+        h.controller.send(.stop)
+        #expect(h.presenter.calls == [.showReminder, .hideReminder])
     }
 
     @Test("T3 + T7 + T9: take a break, save the note, pick a length; the break runs for that length")
@@ -98,7 +169,7 @@ struct SessionControllerTests {
 
         h.advance(minutes: 2.5)
         #expect(h.controller.state == .breakNote)
-        #expect(h.presenter.calls == [.hideBreakOverlay, .showBreakOverlay(.note)])
+        #expect(h.presenter.calls == [.hideBreakOverlay, .hideReminder, .showBreakOverlay(.note)])
     }
 
     @Test("5 more minutes while locked starts frozen at its full length")
@@ -128,7 +199,7 @@ struct SessionControllerTests {
         h.presenter.reset()
         h.controller.takeBreakNow()
         #expect(h.controller.state == .breakNote)
-        #expect(h.presenter.calls == [.closeResumePanel, .showBreakOverlay(.note)])
+        #expect(h.presenter.calls == [.hideReminder, .closeResumePanel, .showBreakOverlay(.note)])
     }
 
     @Test("The length step offers the fixed lengths plus the usual one from Settings", arguments: [
@@ -444,6 +515,6 @@ struct SessionControllerTests {
         h.controller.send(.start)
         h.advance(minutes: 55)
         #expect(h.controller.state == .breakChoice)
-        #expect(h.presenter.calls == [.closeResumePanel, .showBreakOverlay(.choice)])
+        #expect(h.presenter.calls == [.hideReminder, .closeResumePanel, .showBreakOverlay(.choice)])
     }
 }

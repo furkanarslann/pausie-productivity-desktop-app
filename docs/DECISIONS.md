@@ -273,3 +273,22 @@ technical choice made while building, within the spec's intent.
   the break an interruption. Asking once, at the end of the session, in small steps is calmer, and
   picking the length per break fits days when a short or a long rest is needed. He chose the order
   (note first, then length) and the thin outline for the usual length in the Figma review.
+
+### D22 · "1 min left!" bubble under the menu bar icon
+- **Date:** 2026-12-01 · **Requested by:** Furkan (Figma section "v2.1 · 1 min left", option A ·
+  Compact) · **Commit:** the commit that mentions D22 (`git log --grep D22`)
+- **Decision:**
+  - When 1:00 of work is left, a small bubble with the Break time pose and "1 min left!" hangs under
+    Pausie's menu bar icon, its arrow pointing at the icon (T16). It shows once per work block: in the
+    focus session and again in the 5 extra minutes.
+  - It stays 6 s, longer while the pointer is over it; a click closes it, and so does leaving work
+    (time up, "Take a break now", "Stop session"). No sound; it never takes the keyboard; VoiceOver
+    announces it. It isn't shown while paused, and comes at 1:00 after "Resume".
+  - With the menu bar hidden by a full-screen app it shows at the top right of the screen without an
+    arrow. Near a screen edge it moves inward and the arrow stays on the icon.
+  - It uses the system window shadow (like the resume panel) instead of `Pausie/Window shadow`.
+- **Supersedes:** Nothing in the spec; the bubble is new. Of the four Figma options (Card, Compact, Pill,
+  Tooltip) Furkan picked Compact, without the second "Break at HH:mm" line of the first proposal.
+- **Why:** With no note prompt during work any more (D21), the break screen could come as a surprise;
+  a light nudge a minute before lets the user finish a thought without being interrupted.
+

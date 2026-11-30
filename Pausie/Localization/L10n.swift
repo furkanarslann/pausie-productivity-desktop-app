@@ -57,6 +57,8 @@ enum L10nKey: String, CaseIterable, Sendable {
     case breakLengthAccessibility = "breakLength.accessibility"
     case breakLengthAccessibilityUsual = "breakLength.accessibility.usual"
 
+    case reminderTitle = "reminder.title"
+
     case breakBubble = "break.bubble"
     case breakBubbleNoNote = "break.bubble.noNote"
     case breakEndsAt = "break.endsAt"

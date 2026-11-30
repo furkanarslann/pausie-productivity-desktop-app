@@ -13,6 +13,7 @@ final class AppCoordinator {
     private var statusItem: StatusItemController?
     private let breakOverlay: BreakOverlayController
     private let resumePanel = ResumePanelController()
+    private let reminder = ReminderBubbleController()
     private let settingsWindow: SettingsWindowController
 
     init() {
@@ -69,6 +70,14 @@ extension AppCoordinator: SessionPresenting {
 
     func closeResumePanel() {
         resumePanel.close()
+    }
+
+    func showReminder() {
+        reminder.show(iconFrame: statusItem?.iconFrame, screen: statusItem?.iconScreen)
+    }
+
+    func hideReminder() {
+        reminder.hide()
     }
 }
 

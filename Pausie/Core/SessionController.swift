@@ -9,6 +9,8 @@ protocol SessionPresenting: AnyObject {
     func hideBreakOverlay()
     func showResumePanel(note: Note)
     func closeResumePanel()
+    func showReminder()
+    func hideReminder()
 }
 
 @MainActor
@@ -52,6 +54,8 @@ final class SessionController {
     /// Length of the running break, picked on the "How long?" screen (T9).
     private(set) var breakDuration: TimeInterval?
     private(set) var pauseReasons: Set<PauseReason> = []
+    /// The "1 min left!" bubble already showed in this work block (T16).
+    private(set) var hasShownReminder = false
 
     @ObservationIgnored weak var presenter: SessionPresenting?
     @ObservationIgnored private let clock: SessionClock
@@ -158,8 +162,12 @@ final class SessionController {
     /// Called every second (and right after waking). Fires time-based events.
     func tick() {
         now = clock.now
-        if state.isWorkPhase, !isWorkPaused, let remaining = workRemaining, remaining <= 0 {
-            send(.workTimeUp)
+        if state.isWorkPhase, !isWorkPaused, let remaining = workRemaining {
+            if remaining <= 0 {
+                send(.workTimeUp)
+            } else if remaining <= SessionRules.reminderLead, !hasShownReminder {
+                send(.reminderDue)
+            }
         }
         if state == .onBreak, let remaining = breakRemaining, remaining <= 0 {
             send(.breakTimeUp)
@@ -343,12 +351,20 @@ final class SessionController {
 
         case .closeResumePanel:
             presenter?.closeResumePanel()
+
+        case .showReminder:
+            hasShownReminder = true
+            presenter?.showReminder()
+
+        case .hideReminder:
+            presenter?.hideReminder()
         }
     }
 
     /// Starts a work block of `duration`. Under sleep or lock it starts frozen at its full length.
     private func startWorkBlock(_ duration: TimeInterval) {
         workBlockDuration = duration
+        hasShownReminder = false
         if pauseReasons.isEmpty {
             workDeadline = now.addingTimeInterval(duration)
             pausedWorkRemaining = nil

@@ -53,6 +53,8 @@
   "breakLength.accessibility": "{minutes} minute break",
   "breakLength.accessibility.usual": "{minutes} minute break, your usual",
 
+  "reminder.title": "{minutes} min left!",
+
   "break.bubble": "Take a real break. I have your note.",
   "break.bubble.noNote": "Take a real break. Nothing to remember this time.",
   "break.endsAt": "Break ends at {time}",

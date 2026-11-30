@@ -1,8 +1,9 @@
 # Pausie
 
-A macOS menu bar break app. Pausie counts the work session, then dims the screen and asks, in three
-small steps, whether to take the break, where you left off, and how long the break should be. It
-gives your note back as a markdown todo list when you return.
+A macOS menu bar break app. Pausie counts the work session, nudges you with a "1 min left!" bubble
+under its menu bar icon, then dims the screen and asks, in three small steps, whether to take the
+break, where you left off, and how long the break should be. It gives your note back as a markdown
+todo list when you return.
 
 **Work (50 min) → "Take a break" (or "5 more minutes", once) → note ("Skip notes" / "Save notes") → "How long?" → break → "Let's go!" → see and copy the note → new cycle**
 
@@ -50,7 +51,7 @@ yellow placeholders in the PNGs; everything else renders as in the app.
 ### Window tests
 
 Tests that open the real panels on screen (resume panel with long wrapped notes, the note editor on
-the break layer, settings) are opt-in because windows flash on screen while they run:
+the break layer, the reminder bubble, settings) are opt-in because windows flash on screen while they run:
 
 ```bash
 TEST_RUNNER_PAUSIE_WINDOW_TESTS=1 xcodebuild -project Pausie.xcodeproj -scheme Pausie -derivedDataPath build/DerivedData test -only-testing:PausieTests/WindowTests
@@ -63,10 +64,10 @@ Add `TEST_RUNNER_PAUSIE_REPRO_NOTES=/path/to/notes.json` to also open every note
 | Folder | Contents |
 | --- | --- |
 | `Pausie/App` | `@main` app, `AppDelegate`, `AppCoordinator` (object graph, applies UI effects) |
-| `Pausie/Core` | `SessionState` / `SessionEvent` / `SessionEffect`, the pure `SessionMachine` reducer (T1–T15), `SessionController` (timers, pause, sleep/lock, settings snapshot, break lengths) |
+| `Pausie/Core` | `SessionState` / `SessionEvent` / `SessionEffect`, the pure `SessionMachine` reducer (T1–T16), `SessionController` (timers, pause, sleep/lock, settings snapshot, break lengths) |
 | `Pausie/Data` | `Settings` + `SettingsStore` (UserDefaults), `BreakSound` (the sound catalog), `Note` + `TodoMarkdown`, `NoteStore` (last 5 notes in `~/Library/Application Support/Pausie/notes.json`) |
 | `Pausie/System` | `SystemEvents` (sleep, wake, lock, displays), `ChimePlayer` (break-over sound and Settings previews) |
-| `Pausie/UI` | Status item + menu, break layer (choice, note, length, break, break over), note editor, resume panel, settings, shared components |
+| `Pausie/UI` | Status item + menu, "1 min left!" bubble, break layer (choice, note, length, break, break over), note editor, resume panel, settings, shared components |
 | `Pausie/Theme` | `ColorTokens` (Figma `Pausie` collection), `TypographyTokens`, `Metrics` (every size from Figma), `AppearanceController` |
 | `Pausie/Localization` | `L10n` + `L10nKey`, `TimeFormat` (system-locale time formats) |
 | `Pausie/Resources` | `Localization/en.json`, `Assets.xcassets` (poses, menu bar template, app icon), `Sounds/` (music written for Pausie, see [docs/SOUNDS.md](docs/SOUNDS.md)) |
@@ -89,12 +90,13 @@ Add `TEST_RUNNER_PAUSIE_REPRO_NOTES=/path/to/notes.json` to also open every note
    layer, check light/dark/tinted, save as `AppIcon.icon` into `Pausie/Resources/`, then delete
    `Assets.xcassets/AppIcon.appiconset` (the target's App Icon name is already `AppIcon`).
 2. **On-device checks** that can't be automated here: break layer over full-screen apps and on a
-   second display, menu bar reachable during a break, hovering the choice cards and length tiles,
+   second display, menu bar reachable during a break, the "1 min left!" bubble under the icon (also
+   on a second display and next to a full-screen app), hovering the choice cards and length tiles,
    typing into the break screen's note editor, sleep/lock behavior, the break-over sounds.
 
 ## Flow and decisions
 
-- [docs/FLOW.md](docs/FLOW.md): the behavior as built: states, transitions (T1–T15), rules, and what
+- [docs/FLOW.md](docs/FLOW.md): the behavior as built: states, transitions (T1–T16), rules, and what
   each screen and the menu show in every state.
 - [docs/DECISIONS.md](docs/DECISIONS.md): every intentional difference from the spec, the guide and
   Figma, with date, who asked for it, why, and the commit.

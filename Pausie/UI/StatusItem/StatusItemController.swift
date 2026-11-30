@@ -50,6 +50,20 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         observeSession()
     }
 
+    // MARK: - Where the icon is
+
+    /// The menu bar icon (with its countdown) in screen coordinates, for the reminder bubble's arrow.
+    /// `nil` while the menu bar is hidden, e.g. by a full-screen app.
+    var iconFrame: NSRect? {
+        guard NSMenu.menuBarVisible(), let window = statusItem.button?.window, window.isVisible else { return nil }
+        return window.frame
+    }
+
+    /// The display whose menu bar holds the icon.
+    var iconScreen: NSScreen? {
+        statusItem.button?.window?.screen
+    }
+
     // MARK: - Title
 
     private func observeSession() {

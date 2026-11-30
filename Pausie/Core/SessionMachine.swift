@@ -11,7 +11,8 @@ struct SessionTransition: Equatable, Sendable {
 ///
 /// The break flow (D21): when work time is up the break screen asks "Take a break" or "5 more minutes"
 /// (once per cycle), then the note, then the break length; picking a length starts the break timer.
-/// Transitions were renumbered T1–T15 with it; T10–T13 keep their old meaning.
+/// Transitions were renumbered T1–T15 with it; T10–T13 keep their old meaning. T16 is the "1 min left!"
+/// reminder (D22).
 enum SessionMachine {
     static func reduce(_ state: SessionState, _ event: SessionEvent) -> SessionTransition? {
         switch (state, event) {
@@ -21,7 +22,7 @@ enum SessionMachine {
 
         // T2: work time is up. The break screen asks first; the break timer waits (rule 1).
         case (.working, .workTimeUp):
-            return SessionTransition(state: .breakChoice, effects: [.closeResumePanel, .showBreakOverlay(.choice)])
+            return SessionTransition(state: .breakChoice, effects: [.hideReminder, .closeResumePanel, .showBreakOverlay(.choice)])
 
         // T3
         case (.breakChoice, .takeBreak):
@@ -34,11 +35,11 @@ enum SessionMachine {
 
         // T5
         case (.extraTime, .workTimeUp):
-            return SessionTransition(state: .breakNote, effects: [.showBreakOverlay(.note)])
+            return SessionTransition(state: .breakNote, effects: [.hideReminder, .showBreakOverlay(.note)])
 
         // T6: "Take a break now" goes straight to the note; there is no "5 more minutes" then.
         case (.working, .takeBreakNow), (.extraTime, .takeBreakNow):
-            return SessionTransition(state: .breakNote, effects: [.closeResumePanel, .showBreakOverlay(.note)])
+            return SessionTransition(state: .breakNote, effects: [.hideReminder, .closeResumePanel, .showBreakOverlay(.note)])
 
         // T7
         case let (.breakNote, .saveNote(markdown)):
@@ -68,13 +69,18 @@ enum SessionMachine {
 
         // T13
         case let (state, .stop) where state.isWorkPhase:
-            return SessionTransition(state: .idle, effects: [.stopTimers])
+            return SessionTransition(state: .idle, effects: [.stopTimers, .hideReminder])
 
         // T14, T15: Pause and Resume in the menu work in both work states; the state itself doesn't change.
         case let (state, .pause) where state.isWorkPhase:
             return SessionTransition(state: state, effects: [.pauseWorkTimer])
         case let (state, .resume) where state.isWorkPhase:
             return SessionTransition(state: state, effects: [.resumeWorkTimer])
+
+        // T16: 1 min left. The controller sends it once per work block (the 5 extra minutes are a block too)
+        // and never while paused; the state doesn't change.
+        case let (state, .reminderDue) where state.isWorkPhase:
+            return SessionTransition(state: state, effects: [.showReminder])
 
         default:
             return nil

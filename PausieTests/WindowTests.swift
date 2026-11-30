@@ -224,4 +224,24 @@ struct WindowTests {
         #expect(overlay.cardWindow?.isKeyWindow == true)
         overlay.hide()
     }
+
+    // MARK: - Reminder bubble
+
+    @Test("The reminder hangs under the icon, never takes the keyboard, and closes itself")
+    func reminderBubble() async throws {
+        let screen = try #require(NSScreen.screens.first)
+        let visible = screen.visibleFrame
+        let icon = NSRect(x: visible.maxX - 300, y: visible.maxY, width: 80, height: screen.frame.maxY - visible.maxY)
+        let controller = ReminderBubbleController(visibleDuration: 1)
+        controller.show(iconFrame: icon, screen: screen)
+        try await Task.sleep(for: .milliseconds(500))
+        let window = try #require(controller.window)
+        #expect(controller.isVisible)
+        #expect(!window.isKeyWindow)
+        #expect(!window.canBecomeKey)
+        #expect(abs(window.frame.maxY - (visible.maxY - Metrics.Reminder.menuBarGap)) < 1)
+        #expect(abs(window.frame.midX - icon.midX) < 1)
+        try await Task.sleep(for: .milliseconds(1000))
+        #expect(!controller.isVisible)
+    }
 }

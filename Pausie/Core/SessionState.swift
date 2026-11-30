@@ -52,6 +52,11 @@ enum SessionRules {
     static let soundPreviewDuration: TimeInterval = 15
     /// Music fades out over this long when its preview ends.
     static let soundPreviewFadeOut: TimeInterval = 1
+    /// The reminder bubble shows when this much work time is left (T16), once per work block.
+    static let reminderLeadMinutes = 1
+    static var reminderLead: TimeInterval { TimeInterval(reminderLeadMinutes * 60) }
+    /// The reminder bubble closes itself after this long; the countdown pauses while the pointer is over it.
+    static let reminderVisibleDuration: TimeInterval = 6
     /// "5 more minutes" on the break screen (T4) gives this much more work time, once per cycle.
     static let extraTimeMinutes = 5
     static var extraTime: TimeInterval { TimeInterval(extraTimeMinutes * 60) }

@@ -36,4 +36,7 @@ enum SessionEffect: Equatable, Sendable {
     case stopChime
     case showResumePanel
     case closeResumePanel
+    /// "1 min left!" under the menu bar icon (T16). It closes itself; leaving work closes it too.
+    case showReminder
+    case hideReminder
 }
